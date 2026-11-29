@@ -173,6 +173,47 @@
     )
   );
 
+  // Per-category distribution of implied value: for every category on the board, how
+  // many pre-token protocols it holds and the median implied value among them. The
+  // median is computed here from the same rows the board shows, so the panel and the
+  // table can never disagree. Selecting a row filters the board to that category.
+  const median = (values) => {
+    const sorted = values.slice().sort((a, b) => a - b);
+    const mid = Math.floor(sorted.length / 2);
+    return sorted.length % 2 ? sorted[mid] : Math.round((sorted[mid - 1] + sorted[mid]) / 2);
+  };
+
+  const categoryBreakdown = () => {
+    const byCategory = {};
+    DATA.rows.forEach((r) => {
+      const c = r.category || 'Other';
+      (byCategory[c] = byCategory[c] || []).push(r.implied_value_usd);
+    });
+    const stats = Object.keys(byCategory).sort((a, b) => median(byCategory[b]) - median(byCategory[a])).map((c) => ({
+      category: c,
+      count: byCategory[c].length,
+      median: median(byCategory[c])
+    }));
+    const maxMedian = stats[0] ? stats[0].median : 1;
+    return h('section', { class: 'panel cats', 'aria-label': 'Implied value by category' },
+      h('div', { class: 'cats-head' },
+        h('h2', { text: 'Value by category' }),
+        h('p', { class: 'sub', text: 'Median implied value and protocol count per category across the whole pre-token board. Select a category to filter the board.' })
+      ),
+      h('ul', { class: 'cats-list' }, stats.map((s) => h('li', null,
+        h('button', {
+          type: 'button', class: 'cat-row', 'aria-pressed': view.category === s.category ? 'true' : 'false',
+          onclick: () => { view.category = view.category === s.category ? 'all' : s.category; writeHash(); render(); }
+        },
+          h('span', { class: 'cat-name', text: s.category }),
+          h('span', { class: 'cat-count num', text: s.count + ' protocol' + (s.count === 1 ? '' : 's') }),
+          h('span', { class: 'cat-bar', 'aria-hidden': 'true' }, h('i', { style: 'width:' + Math.max(3, Math.round((s.median / maxMedian) * 100)) + '%' })),
+          h('span', { class: 'cat-median num', text: 'median ' + fmtUsd(s.median) })
+        )
+      )))
+    );
+  };
+
   const spotlight = () => {
     const top = DATA.rows.slice(0, 3);
     return h('section', { class: 'spotlight', 'aria-label': 'Top three by implied value' },
@@ -335,6 +376,7 @@
     shell.appendChild(controls());
     if (view.tab === 'pre-token' && !view.q && view.category === 'all' && view.chain === 'all') shell.appendChild(spotlight());
     shell.appendChild(view.tab === 'pre-token' ? boardTable() : liveTable());
+    if (view.tab === 'pre-token') shell.appendChild(categoryBreakdown());
     if (view.tab === 'pre-token') shell.appendChild(modelPanel());
     mount.appendChild(shell);
     mount.setAttribute('aria-busy', 'false');

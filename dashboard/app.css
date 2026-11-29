@@ -116,6 +116,26 @@ tbody tr[data-selected="true"]{background:color-mix(in srgb,var(--accent) 8%,var
 .detail::backdrop{background:rgba(18,38,43,0.28);}
 
 .spotlight{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--step-4);margin-bottom:var(--step-4);}
+
+/* Per-category distribution: one row per category, median implied value with a bar
+   scaled to the largest median, and a count. Rows are buttons that filter the board. */
+.cats{margin-bottom:var(--step-4);padding:var(--step-5);}
+.cats-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:var(--step-2);margin-bottom:var(--step-3);}
+.cats-head h2{font-size:16px;}
+.cats-list{list-style:none;margin:0;padding:0;display:grid;gap:var(--step-1);}
+.cat-row{
+  display:grid;grid-template-columns:minmax(140px,1.2fr) minmax(90px,0.7fr) minmax(120px,2fr) minmax(120px,0.9fr);
+  align-items:center;gap:var(--step-3);width:100%;padding:var(--step-2) var(--step-3);
+  border:1px solid transparent;border-radius:var(--radius-control);background:none;text-align:left;
+}
+.cat-row:hover{border-color:var(--border);background:var(--canvas);}
+.cat-row[aria-pressed="true"]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 8%,var(--surface));}
+.cat-name{font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.cat-count{color:var(--muted);font-size:12px;}
+.cat-bar{display:block;height:6px;border-radius:3px;background:color-mix(in srgb,var(--border) 60%,var(--surface));overflow:hidden;}
+.cat-bar i{display:block;height:100%;background:var(--accent);}
+.cat-median{font-size:13px;text-align:right;}
+@media (max-width:900px){.cat-row{grid-template-columns:1fr auto;grid-template-areas:"name median" "bar bar";}.cat-name{grid-area:name;}.cat-median{grid-area:median;}.cat-bar{grid-area:bar;}.cat-count{display:none;}}
 .spot-card{background:var(--surface);border:1px solid var(--border);border-top:3px solid var(--accent);border-radius:var(--radius-panel);padding:var(--step-4);cursor:pointer;display:grid;gap:var(--step-1);align-content:start;}
 .spot-card:first-child{border-top-color:var(--gold);}
 .spot-card:hover{border-color:var(--accent);}
