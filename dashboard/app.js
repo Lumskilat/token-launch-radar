@@ -69,6 +69,7 @@
   const capitalTotal = (steps) => capitalParts(steps).reduce((a, n) => a + n, 0);
 
   const holdUntil = (n) => { const d = new Date(DATA.as_of + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + +n); return d.getUTCDate() + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getUTCMonth()] + ' ' + d.getUTCFullYear(); };
+  const stepDays = (t) => { const m = (t || '').match(/(\d+(?:\.\d+)?)\s*(minute|hour|day|week|month)s?/i); if (!m) return 0; const n = +m[1]; const u = m[2].toLowerCase(); return u === 'minute' ? n / 1440 : u === 'hour' ? n / 24 : u === 'week' ? n * 7 : u === 'month' ? n * 30 : n; };
   const planRollup = (row) => {
     const parts = capitalParts(row.farm_steps);
     const total = parts.reduce((a, n) => a + n, 0);
@@ -174,10 +175,11 @@
     const rows = pinned.length ? pinned : DATA.rows.slice(0, 3);
     const total = rows.reduce((a, r) => a + capitalTotal(r.farm_steps), 0);
     const hold = Math.max(...rows.map((r) => { const m = (r.farm_steps || []).join(' ').match(/at least (\d+) days/); return m ? +m[1] : 0; }));
+    const longest = rows.flatMap((r) => (r.farm_steps || []).map((s) => parseStep(s).time)).reduce((best, t) => stepDays(t) > stepDays(best) ? t : best, '');
     return h('div', null,
       h('section', { class: 'panel cats' },
         h('div', { class: 'cats-head' }, h('h2', { text: 'Build your farm plan' }), h('p', { class: 'sub', text: pinned.length ? 'Your pinned protocols, one plan.' : 'No pins yet — the top three. Pin rows on the board to build your own.' })),
-        h('p', { class: 'rollup', text: 'Combined capital: $' + total.toLocaleString('en-US') + ' across ' + rows.length + ' protocol' + (rows.length === 1 ? '' : 's') + (hold ? ' · hold every position until ' + holdUntil(hold) : '') + '.' }),
+        h('p', { class: 'rollup', text: 'Combined capital: $' + total.toLocaleString('en-US') + ' across ' + rows.length + ' protocol' + (rows.length === 1 ? '' : 's') + (hold ? ' · hold every position until ' + holdUntil(hold) : '') + (longest ? ' · longest step: ' + longest : '') + '.' }),
         h('ol', { class: 'steps' }, rows.flatMap((r) => (r.farm_steps || []).map((s) => {
           const p = parseStep(s);
           return h('li', null,
