@@ -447,7 +447,7 @@
       }
     },
       label,
-      view.sort === key ? h('span', { 'aria-hidden': 'true', text: view.dir < 0 ? ' v' : ' ^' }) : null
+      view.sort === key ? h('span', { class: 'sa', 'aria-hidden': 'true', text: view.dir < 0 ? '▼' : '▲' }) : null
     )
   );
 
