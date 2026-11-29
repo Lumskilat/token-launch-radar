@@ -207,7 +207,7 @@
       h('div', { class: 'cats-head' }, h('h2', { text: 'The ladder' }), h('p', { class: 'sub', text: 'All ' + DATA.board_size + ' rows by implied value. Bars show each rung\u2019s share of total implied value; select a leader for its detail.' })),
       h('ul', { class: 'cats-list' }, tiers.map((t, i) => h('li', null,
         h('button', { ...BT, class: 'cat-row', onclick: () => { if (t.rs[0]) openDetail(t.rs[0].slug); } },
-          h('span', { class: 'cat-name', text: t.label }),
+          h('span', { class: 'cat-name', style: 'color:' + TIER[i], text: t.label }),
           h('span', { class: 'cat-count num', text: t.rs.length + ' protocol' + (t.rs.length === 1 ? '' : 's') }),
           h('span', { class: 'cat-bar', 'aria-hidden': 'true' }, h('i', { style: 'width:' + Math.max(3, Math.round((t.sum / maxSum) * 100)) + '%;background:' + TIER[i] })),
           h('span', { class: 'cat-median num', text: t.rs.length ? 'leader: ' + t.rs[0].name : '—' })

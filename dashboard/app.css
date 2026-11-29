@@ -79,14 +79,14 @@ button,tbody tr,.spot-card{cursor:pointer;}
 .fact span,.count,.top-meta,.strip,.banner,.foot,.brand-name{color:var(--muted);font-size:13px;}
 
 .controls{align-items:end;padding:var(--step-4) 0;border-top:1px solid var(--border);}
-.field{gap:var(--step-1);}
+.field,.tabs,.detail-tabs,.cats-list,.spot-card{gap:var(--step-1);}
 .field input,.field select{
   min-height:36px;padding:0 var(--step-3);
   min-width:180px;
 }
 .field input,.field select,.tabs,.detail-tabs,.cat-row,.pal-row,.button,.close,.pin-btn.big,.note,.equation-line,.band-mid,.palette input{border-radius:var(--radius-control);}
 .field input{min-width:280px;}
-.tabs,.detail-tabs{display:flex;gap:var(--step-1);padding:3px;}
+.tabs,.detail-tabs{display:flex;padding:3px;}
 .tabs button,.detail-tab{border:0;border-radius:6px;background:transparent;color:var(--muted);}
 .tabs button{min-height:30px;padding:0 var(--step-3);}
 .tabs button[aria-pressed="true"],.detail-tab[aria-selected="true"],.toggle[aria-pressed="true"]{background:var(--ink);color:var(--surface);}
@@ -130,7 +130,7 @@ tbody tr:hover{background:color-mix(in srgb,var(--accent) 4%,var(--surface));}
 .spotlight{grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--step-4);}
 
 .cats-head,.rollup,.banner{margin-bottom:var(--step-3);}
-.cats-list{list-style:none;margin:0;padding:0;gap:var(--step-1);}
+.cats-list{list-style:none;margin:0;padding:0;}
 .cat-row{
   grid-template-columns:minmax(140px,1.2fr) minmax(90px,0.7fr) minmax(120px,2fr) minmax(120px,0.9fr);
   gap:var(--step-3);width:100%;
@@ -142,7 +142,7 @@ tbody tr:hover{background:color-mix(in srgb,var(--accent) 4%,var(--surface));}
 .cat-row[aria-pressed="true"],.pal-row[aria-selected="true"]{border-color:var(--accent);}
 .cat-median{text-align:right;}
 @media (max-width:900px){.cat-row{grid-template-columns:1fr auto;grid-template-areas:"name median" "bar bar";}.cat-name{grid-area:name;}.cat-median{grid-area:median;}.cat-bar{grid-area:bar;}.cat-count{display:none;}}
-.spot-card{border-top:3px solid var(--accent);padding:var(--step-4);display:grid;gap:var(--step-1);align-content:start;}
+.spot-card{border-top:3px solid var(--accent);padding:var(--step-4);display:grid;align-content:start;}
 .spot-card:hover{border-color:var(--accent);}
 
 .steps b,.cat-bar,.farm .cost,.risk{display:block;}
@@ -200,7 +200,7 @@ tbody tr:hover{background:color-mix(in srgb,var(--accent) 4%,var(--surface));}
 }
 .signals,.pinned{padding:var(--step-2) var(--step-4);}
 .brand-name,.signals-title,.pinned-title{letter-spacing:0.02em;}
-.signal,th button,.chip button{border:0;background:none;padding:0;}
+.signal,th button,.chip button,.pin-btn{border:0;background:none;padding:0;}
 
 .pinned{
   gap:var(--step-2) var(--step-3);
@@ -212,7 +212,7 @@ tbody tr:hover{background:color-mix(in srgb,var(--accent) 4%,var(--surface));}
 .rank-chip{color:#fff;font-weight:700;padding:2px 8px;min-width:38px;justify-content:center;}
 .pinned .button{margin-left:auto;}
 
-.pin-btn{border:0;background:none;line-height:1;padding:var(--step-1) var(--step-2);}
+.pin-btn{line-height:1;padding:var(--step-1) var(--step-2);}
 .detail-actions{display:flex;flex:none;}
 
 .detail-tab{flex:1;min-height:32px;}
