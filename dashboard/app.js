@@ -798,10 +798,21 @@
     if (view.selected) openDetail(view.selected);
   };
 
+  const stepRow = (d) => {
+    if (view.page !== 'board' || view.tab !== 'pre-token' || palette.open || compareDialog.open) return;
+    const list = sortedRows(visibleRows());
+    if (!list.length) return;
+    const i = Math.min(list.length - 1, Math.max(0, list.findIndex((r) => r.slug === view.selected) + d));
+    openDetail(list[i].slug);
+  };
+
   readHash();
   render();
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && dialog.open) dialog.close();
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openPalette(); }
+    if (e.target.matches && e.target.matches('input,select,textarea')) return;
+    const d = e.key === 'ArrowDown' || e.key === 'j' ? 1 : e.key === 'ArrowUp' || e.key === 'k' ? -1 : 0;
+    if (d) { e.preventDefault(); stepRow(d); }
   });
 })();
