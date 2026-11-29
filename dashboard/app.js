@@ -1,6 +1,4 @@
-// Token Radar dashboard, plain script, no network. It reads window.RADAR (data.js) and
-// renders the board, the filters and a per-protocol detail drawer. Every byte shown
-// comes from data.js.
+// Token Radar: plain script, no network; renders the board from window.RADAR.
 (() => {
   const DATA = window.RADAR;
   if (!DATA) return;
@@ -25,9 +23,7 @@
     return Math.max(0, Math.round(days)) + 'd';
   };
 
-  // The model, run again in the page: a row is recomputed from the snapshot figures and
-  // checked against the number board.json carries, so the page's code and the board's data
-  // are visibly the same arithmetic.
+  // Recompute a row in the page from the snapshot figures; must match board.json.
   const recompute = (row, model) => {
     const growth = Math.min(model.growth_cap, Math.max(model.growth_floor, row.change_7d ?? 0));
     const growthMult = 1 + (growth / 100) * model.growth_weight;
@@ -36,8 +32,7 @@
     return Math.max(1, Math.round(row.tvl_usd * model.base_multiple * growthMult * maturity));
   };
 
-  // Tiny element builder: h('div', {class: 'x', text: 'y'}, child, [more]) — attrs named
-  // class/text/html set properties, on* attrs become listeners, the rest are attributes.
+  // h(tag, attrs, ...kids): class/text/html set props, on* are listeners.
   const h = (tag, attrs, ...kids) => {
     const node = document.createElement(tag);
     if (attrs) {
@@ -58,8 +53,7 @@
     return node;
   };
 
-  // A farm step as the model wrote it — "action Cost: … Time: … Risk: …" — split back
-  // into its parts, so the Farm plan tab can show each step's risk on its own line.
+  // parseStep: split "action Cost: … Time: … Risk: …" into its parts.
   const parseStep = (s) => {
     const costAt = s.indexOf(' Cost: ');
     const timeAt = s.indexOf(' Time: ');
@@ -71,12 +65,11 @@
     return { action, cost, time, risk };
   };
 
-  // The plan's capital, read off the steps themselves: every "$N of capital" the steps
-  // name, so the total is the plan's own numbers and the compare view can reuse it.
+  // capitalParts: every "$N of capital" the steps name.
   const capitalParts = (steps) => (steps || []).flatMap((s) => [...s.matchAll(/\$([\d,]+) of capital/g)].map((m) => Number(m[1].replace(/,/g, ''))));
   const capitalTotal = (steps) => capitalParts(steps).reduce((a, n) => a + n, 0);
 
-  // The plan's rollup: the total capital across its positions and the hold it asks for.
+  // planRollup: total capital across positions, plus the hold it asks for.
   const planRollup = (steps) => {
     const parts = capitalParts(steps);
     const total = parts.reduce((a, n) => a + n, 0);
@@ -85,9 +78,7 @@
     return 'Plan total: $' + total.toLocaleString('en-US') + ' of capital across ' + parts.length + ' position' + (parts.length === 1 ? '' : 's') + (holdMatch ? ' · hold at least ' + holdMatch[1] + ' days' : '') + '.';
   };
 
-  // The farm plan is the one main.ts wrote to board.json for this row (row.farm_steps), so
-  // the detail view and the board are the same plan by construction, not a second copy.
-
+  // The farm plan is row.farm_steps from board.json — one plan, not a copy.
   const readHash = () => {
     const hash = window.location.hash.replace(/^#/, '');
     if (!hash) return;
@@ -120,9 +111,7 @@
       return hay.indexOf(q) >= 0;
     });
   };
-  // The sandbox model: the dashboard's own constants, or the reader's, when the reader
-  // moves a slider. The maturity range follows the floor so a fully mature protocol is
-  // always worth 1.0, whatever floor the reader picks.
+  // sandboxModel: reader sliders override the calibrated constants.
   const sandboxModel = () => {
     if (!view.sandbox) return null;
     const m = DATA.model;
@@ -181,7 +170,7 @@
     )
   );
 
-  // The formula, stated on the board itself, with the calibrated constants filled in.
+  // formulaStrip: the model stated on the board, constants filled in.
   const formulaStrip = () => {
     const m = DATA.model;
     return h('p', { class: 'strip' },
@@ -190,9 +179,7 @@
     );
   };
 
-  // Top signals: the three readings the board's own figures give at a glance — the
-  // fastest-growing protocol among the top fifty, the youngest protocol with no token,
-  // and the largest TVL on the board. Each opens its protocol's detail view.
+  // signalsStrip: fastest-growing (top 50), youngest, largest TVL; each opens detail.
   const signalsStrip = () => {
     const top50 = DATA.rows.slice(0, 50);
     const grown = top50.filter((r) => r.change_7d !== null).sort((a, b) => b.change_7d - a.change_7d)[0];
@@ -211,9 +198,7 @@
     );
   };
 
-  // Pins: a row pinned from the table or the detail view stays in this strip, and the
-  // compare dialog sets the pinned rows side by side on the same figures. Four pins at
-  // most, so the comparison stays readable.
+  // Pins: max 4; the compare dialog sets pinned rows side by side.
   const MAX_PINS = 4;
   const togglePin = (slug) => {
     const at = view.pins.indexOf(slug);
@@ -256,10 +241,7 @@
     else compareDialog.setAttribute('open', '');
   };
 
-  // The command palette: Ctrl+K (or Cmd+K) jumps to any protocol by name, slug or
-  // category, or runs a board command — watchlist only, CSV export, compare, reset
-  // the sandbox. Arrow keys move, Enter runs, Esc closes. It searches the same
-  // rows the board shows, so a palette hit and a table row are never different.
+  // Palette: Ctrl+K jumps to a protocol by name/slug/category, or runs a command.
   const palette = h('dialog', { class: 'palette', id: 'palette', 'aria-labelledby': 'palette-title' });
   let palItems = [];
   let palIndex = 0;
@@ -405,10 +387,7 @@
     )
   );
 
-  // Per-category distribution of implied value: for every category on the board, how
-  // many pre-token protocols it holds and the median implied value among them. The
-  // median is computed here from the same rows the board shows, so the panel and the
-  // table can never disagree. Selecting a row filters the board to that category.
+  // categoryBreakdown: median implied value + count per category, from the same rows.
   const median = (values) => {
     const sorted = values.slice().sort((a, b) => a - b);
     const mid = Math.floor(sorted.length / 2);
@@ -534,7 +513,7 @@
     );
   };
 
-  // What the reader's sandbox does to the board: how many rows move, and the new top three.
+  // sandboxResultText: how many rows move rank, and the new top three.
   const sandboxResultText = () => {
     const sm = sandboxModel();
     if (!sm) return 'Move a slider to re-rank the board with your own constants. Until then the board keeps the calibrated model.';
@@ -545,8 +524,7 @@
     return moved + ' of ' + DATA.rows.length + ' rows change rank. New top three: ' + re.slice(0, 3).map((x) => x.name).join(', ') + '.';
   };
 
-  // Rebuild only the board panel and the sandbox readout, so a slider keeps its focus
-  // while the reader drags it.
+  // refreshBoard: rebuild only the board panel, so a slider keeps its focus.
   const refreshBoard = () => {
     const panel = document.getElementById('board-panel');
     if (panel) { panel.textContent = ''; panel.appendChild(boardTable()); }
@@ -554,8 +532,7 @@
     if (res) res.textContent = sandboxResultText();
   };
 
-  // The model sandbox: three sliders that re-run the implied-value model live. The table
-  // re-ranks on every move; the calibrated model is one reset away.
+  // sandboxSection: three sliders re-run the model live; reset restores calibrated.
   const sandboxSection = () => {
     const m = DATA.model;
     const s = view.sandbox || { base: m.base_multiple, growth: m.growth_weight, floor: m.maturity_floor };
@@ -626,17 +603,14 @@
     );
   };
 
-  // A wrapped, staked or bridged product of a token that already trades: the same rule
-  // the model uses, so the detail view and the board never disagree about it.
+  // isWrappedProduct: the same rule the model uses, so board and detail agree.
   const WRAPPED_CATEGORIES = new Set(['Bridge', 'Canonical Bridge', 'Liquid Staking', 'Liquid Restaking', 'Restaked BTC']);
   const isWrappedProduct = (row) => (row.category !== null && WRAPPED_CATEGORIES.has(row.category)) || /\b(wrapped|staked|staking)\b/i.test(row.name) || /^(Binance|Coinbase|Bybit|Kraken|Bitget|OKX|Bitfinex|Gemini)\b/.test(row.name);
 
   const dialog = h('dialog', { class: 'detail', id: 'detail', 'aria-labelledby': 'detail-title' });
   dialog.addEventListener('close', () => { view.selected = null; writeHash(); });
 
-  // The comparables band for one row: what the row would be worth at the p25, median
-  // and p75 multiples of the live-token comparables, holding its growth and maturity
-  // fixed, so the reader sees how much of the value is the calibration.
+  // comparablesBand: this row's worth at p25/median/p75 multiples, rest fixed.
   const comparablesBand = (row) => {
     const c = DATA.comparables;
     const at = (mult) => Math.max(1, Math.round(row.tvl_usd * mult * row.growth_multiplier * row.maturity_multiplier));
@@ -647,9 +621,7 @@
     );
   };
 
-  // One tab of the detail drawer: Overview (the figures and the plan in short), Model
-  // (the full equation and the comparables band) or Farm plan (the steps, each with its
-  // cost, time and risk). The equation line above the tabs stays visible on every tab.
+  // detailTabContent: Overview / Model / Farm plan; the equation line stays visible.
   const detailTabContent = (row) => {
     const steps = row.farm_steps || [];
     if (view.detailTab === 'model') {
