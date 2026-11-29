@@ -586,7 +586,11 @@
           tbody
         )
       ),
-      h('p', { class: 'foot', text: DATA.board_size + ' rows · ranks 1–' + DATA.board_size + ' · implied ' + fmtUsd(DATA.rows[0].implied_value_usd) + ' down to ' + fmtUsd(DATA.rows.at(-1).implied_value_usd) })
+      h('p', { class: 'foot', text: DATA.board_size + ' rows · ranks 1–' + DATA.board_size + ' · implied ' + fmtUsd(DATA.rows[0].implied_value_usd) + ' down to ' + fmtUsd(DATA.rows.at(-1).implied_value_usd) }),
+      h('p', { class: 'foot pinned-chips' },
+        h('span', { text: 'Rank colour: ' }),
+        TIERS.map((t, i) => h('span', { class: 'chip rank-chip', style: 'background:' + TIER[i], text: t[1] }))
+      )
     );
     if (!sm) return panel;
     return h('div', null,
