@@ -437,6 +437,27 @@
     );
   };
 
+  const sandReset = (k) => {
+    const m = DATA.model;
+    const s = { ...view.sandbox };
+    s[k] = k === 'base' ? m.base_multiple : k === 'growth' ? m.growth_weight : m.maturity_floor;
+    view.sandbox = s.base === m.base_multiple && s.growth === m.growth_weight && s.floor === m.maturity_floor ? null : s;
+  };
+  const activeFilters = () => {
+    const m = DATA.model;
+    const s = view.sandbox;
+    const chips = [];
+    const add = (label, clear, al) => chips.push(h('span', { class: 'chip' }, h('span', { text: label }), h('button', { ...BT, class: 'chip-x', [AL]: al, text: '×', onclick: () => { clear(); render(); } })));
+    if (view.q) add('Search: ' + view.q, () => { view.q = ''; writeHash(); }, 'Clear search');
+    if (view.category !== 'all') add('Category: ' + view.category, () => { view.category = 'all'; writeHash(); }, 'Clear category');
+    if (view.chain !== 'all') add('Chain: ' + view.chain, () => { view.chain = 'all'; writeHash(); }, 'Clear chain');
+    if (view.watchlistOnly) add('Watchlist only', () => { view.watchlistOnly = false; }, 'Show all rows');
+    if (s && s.base !== m.base_multiple) add('Base multiple ' + s.base.toFixed(4), () => sandReset('base'), 'Reset base');
+    if (s && s.growth !== m.growth_weight) add('Growth weight ' + s.growth.toFixed(2), () => sandReset('growth'), 'Reset growth');
+    if (s && s.floor !== m.maturity_floor) add('Maturity floor ' + s.floor.toFixed(2), () => sandReset('floor'), 'Reset floor');
+    return chips.length ? h('div', { class: 'pinned-chips', id: 'active-filters' }, chips) : null;
+  };
+
   const sortHeader = (key, label) => h('th', { scope: 'col' },
     h('button', {
       ...BT,
@@ -590,6 +611,10 @@
   const refreshBoard = () => {
     const panel = $id('board-panel');
     if (panel) { panel.textContent = ''; panel.appendChild(view.tab === 'pre-token' ? boardTable() : liveTable()); }
+    const af = $id('active-filters');
+    const n = view.tab === 'pre-token' ? activeFilters() : null;
+    if (af) { if (n) af.replaceWith(n); else af.remove(); }
+    else if (n) { const c = document.querySelector('.controls'); if (c) c.after(n); }
     const res = $id('sandbox-result');
     if (res) res.textContent = sandboxResultText();
     document.querySelectorAll('.spot-card').forEach((c, i) => { c.style.borderTopColor = tierColor(DATA.rows[i]); });
@@ -599,7 +624,8 @@
     const m = DATA.model;
     const s = view.sandbox || { base: m.base_multiple, growth: m.growth_weight, floor: m.maturity_floor };
     const readSliders = () => {
-      const base = Number($id('sand-base').value);
+      const bv = Number($id('sand-base').value);
+      const base = Math.abs(bv - m.base_multiple) < 0.0005 ? m.base_multiple : bv;
       const growth = Number($id('sand-growth').value);
       const floor = Number($id('sand-floor').value);
       view.sandbox = { base, growth, floor };
@@ -785,6 +811,7 @@
     if (view.tab === 'pre-token') shell.appendChild(formulaStrip());
     if (view.tab === 'pre-token') shell.appendChild(signalsStrip());
     shell.appendChild(controls());
+    if (view.tab === 'pre-token') { const af = activeFilters(); if (af) shell.appendChild(af); }
     if (view.tab === 'pre-token') shell.appendChild(pinnedStrip());
     if (view.tab === 'pre-token' && !view.q && view.category === 'all' && view.chain === 'all' && !view.watchlistOnly) shell.appendChild(spotlight());
     shell.appendChild(h('div', { id: 'board-panel' }, view.tab === 'pre-token' ? boardTable() : liveTable()));
