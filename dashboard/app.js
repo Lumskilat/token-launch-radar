@@ -564,7 +564,8 @@
           )),
           tbody
         )
-      )
+      ),
+      h('p', { class: 'foot', text: DATA.board_size + ' rows · ranks 1–' + DATA.board_size + ' · implied ' + fmtUsd(DATA.rows[0].implied_value_usd) + ' down to ' + fmtUsd(DATA.rows.at(-1).implied_value_usd) })
     );
     if (!sm) return panel;
     return h('div', null,
