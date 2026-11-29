@@ -290,7 +290,7 @@
     const fact = (label, fn) => h('tr', null, h('th', { scope: 'row', text: label }), rows.map((r) => h('td', { class: 'num', text: fn(r) })));
     compareDialog.appendChild(h('div', { class: 'table-wrap' },
       h('table', { class: 'compare-table' },
-        h('thead', null, h('tr', null, h('th', { scope: 'col', text: '' }), rows.map((r) => h('th', { scope: 'col', text: '#' + r.rank + ' ' + r.name })))),
+        h('thead', null, h('tr', null, h('th', { scope: 'col', text: '' }), rows.map((r) => h('th', { scope: 'col' }, h('span', { class: 'chip rank-chip', style: 'background:' + tierColor(r), text: '#' + r.rank }), ' ' + r.name)))),
         h('tbody', null,
           fact('Implied value', (r) => fmtUsd(r.implied_value_usd)),
           fact('TVL', (r) => fmtUsd(r.tvl_usd)),
