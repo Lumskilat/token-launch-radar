@@ -27,7 +27,7 @@
     return Math.max(0, Math.round(days)) + 'd';
   };
 
-  // Recompute a row in the page from the snapshot figures; must match board.json.
+  // Recompute a row; must match board.json.
   const recompute = (row, model) => {
     const growth = Math.min(model.growth_cap, Math.max(model.growth_floor, row.change_7d ?? 0));
     const growthMult = 1 + (growth / 100) * model.growth_weight;
@@ -73,13 +73,15 @@
   const capitalParts = (steps) => (steps || []).flatMap((s) => [...s.matchAll(/\$([\d,]+) of capital/g)].map((m) => Number(m[1].replace(/,/g, ''))));
   const capitalTotal = (steps) => capitalParts(steps).reduce((a, n) => a + n, 0);
 
-  // planRollup: total capital across positions, plus the hold it asks for.
-  const planRollup = (steps) => {
-    const parts = capitalParts(steps);
+  // planRollup: total capital, the hold, and the split per chain.
+  const planRollup = (row) => {
+    const parts = capitalParts(row.farm_steps);
     const total = parts.reduce((a, n) => a + n, 0);
     if (total <= 0) return null;
-    const holdMatch = (steps || []).join(' ').match(/at least (\d+) days/);
-    return 'Plan total: $' + total.toLocaleString('en-US') + ' of capital across ' + parts.length + ' position' + (parts.length === 1 ? '' : 's') + (holdMatch ? ' · hold at least ' + holdMatch[1] + ' days' : '') + '.';
+    const holdMatch = (row.farm_steps || []).join(' ').match(/at least (\d+) days/);
+    const chains = row.chains || [];
+    const split = parts.length > 2 && chains[1] ? ' · $' + (parts[0] + parts[1]).toLocaleString('en-US') + ' on ' + chains[0] + ', $' + parts[2].toLocaleString('en-US') + ' on ' + chains[1] : '';
+    return 'Plan total: $' + total.toLocaleString('en-US') + ' of capital across ' + parts.length + ' position' + (parts.length === 1 ? '' : 's') + (holdMatch ? ' · hold at least ' + holdMatch[1] + ' days' : '') + split + '.';
   };
 
   // The farm plan is row.farm_steps from board.json — one plan, not a copy.
@@ -158,7 +160,7 @@
     h('a', { href: '#model', text: 'How the value is computed' })
   );
 
-  // Pages: Board, Model, Farm guide, Build it, Ladder — one nav, shared renderers.
+  // Pages: Board, Model, Farm guide, Build it, Ladder.
   const PAGES = [['board', 'Board'], ['model', 'Model'], ['farm', 'Farm guide'], ['build', 'Build it'], ['ladder', 'Ladder']];
   const pageNav = () => h('div', { class: 'tabs pagenav' }, PAGES.map(([k, l]) => h('button', { ...BT, [AP]: view.page === k ? 'true' : 'false', text: l, onclick: () => { view.page = k; render(); } })));
   const modelView = () => h('div', null, modelPanel(), sandboxSection(), categoryBreakdown());
@@ -167,7 +169,7 @@
     h('section', { class: 'panel cats' },
       h('div', { class: 'cats-head' }, h('h2', { text: 'Farm guide' }), h('p', { class: 'sub', text: 'How to farm the top ten. Open a row for the full plan.' })),
       h('ol', { class: 'steps farm' }, DATA.rows.slice(0, 10).map((r) => {
-        const roll = planRollup(r.farm_steps);
+        const roll = planRollup(r);
         return h('li', null,
           h('b', { text: '#' + r.rank + ' ' + r.name + ' — ' + fmtUsd(r.implied_value_usd) }),
           h('span', { class: 'cost', text: roll }),
@@ -245,7 +247,7 @@
     );
   };
 
-  // signalsStrip: fastest-growing (top 50), youngest, largest TVL; each opens detail.
+  // signalsStrip: fastest-growing, youngest, largest TVL.
   const signalsStrip = () => {
     const top50 = DATA.rows.slice(0, 50);
     const grown = top50.filter((r) => r.change_7d !== null).sort((a, b) => b.change_7d - a.change_7d)[0];
@@ -453,7 +455,7 @@
     )
   );
 
-  // categoryBreakdown: median implied value + count per category, from the same rows.
+  // categoryBreakdown: median implied value + count per category.
   const median = (values) => {
     const sorted = values.slice().sort((a, b) => a - b);
     const mid = Math.floor(sorted.length / 2);
@@ -590,7 +592,7 @@
     return moved + ' of ' + DATA.rows.length + ' rows change rank. New top three: ' + re.slice(0, 3).map((x) => x.name).join(', ') + '.';
   };
 
-  // refreshBoard: rebuild only the board panel, so a slider keeps its focus.
+  // refreshBoard: rebuild only the board panel.
   const refreshBoard = () => {
     const panel = $id('board-panel');
     if (panel) { panel.textContent = ''; panel.appendChild(boardTable()); }
@@ -598,7 +600,7 @@
     if (res) res.textContent = sandboxResultText();
   };
 
-  // sandboxSection: three sliders re-run the model live; reset restores calibrated.
+  // sandboxSection: three sliders re-run the model live.
   const sandboxSection = () => {
     const m = DATA.model;
     const s = view.sandbox || { base: m.base_multiple, growth: m.growth_weight, floor: m.maturity_floor };
@@ -687,7 +689,7 @@
     );
   };
 
-  // detailTabContent: Overview / Model / Farm plan; the equation line stays visible.
+  // detailTabContent: Overview / Model / Farm plan.
   const detailTabContent = (row) => {
     const steps = row.farm_steps || [];
     if (view.detailTab === 'model') {
@@ -712,7 +714,7 @@
       );
     }
     if (view.detailTab === 'farm') {
-      const rollup = planRollup(steps);
+      const rollup = planRollup(row);
       return h('section', { class: 'detail-section' },
         h('h3', { text: 'Farm plan' }),
         rollup ? h('p', { class: 'rollup', text: rollup }) : null,
@@ -726,7 +728,7 @@
         }))
       );
     }
-    const rollup = planRollup(steps);
+    const rollup = planRollup(row);
     return h('div', null,
       h('section', { class: 'detail-section' },
         h('h3', { text: 'At a glance' }),
