@@ -83,8 +83,9 @@ export const MODEL_VERSION = 'radar-6';
 /** How many rankable pre-token protocols beyond the watchlist the board carries, by TVL. */
 export const EARLY_ROWS = 224;
 
-/** How many live-token protocols the Live token view carries, by market cap. */
-export const LIVE_ROWS = 24;
+/** How many live-token protocols the Live token view carries, by market cap: the snapshot's
+ * full live set (416 with-token protocols minus 14 CEXes the view sets aside with them). */
+export const LIVE_ROWS = 402;
 
 /** A farm step: the action, what it costs, how long it takes, and what can go wrong. */
 export interface FarmStep {
@@ -534,7 +535,9 @@ export function liveRows(snapshot: Snapshot): LiveRow[] {
       category: p.category,
       chains: p.chains,
       tvl_usd: p.tvl_usd,
-      mcap_usd: p.mcap_usd,
+      // A non-positive market cap is the snapshot's sentinel for "unknown", not a
+      // value: the table shows it as n/a, like the rows with no figure at all.
+      mcap_usd: p.mcap_usd !== null && p.mcap_usd > 0 ? p.mcap_usd : null,
       change_7d: p.change_7d,
     }));
 }
