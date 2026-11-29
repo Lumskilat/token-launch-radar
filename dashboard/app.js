@@ -589,7 +589,7 @@
 
   const refreshBoard = () => {
     const panel = $id('board-panel');
-    if (panel) { panel.textContent = ''; panel.appendChild(boardTable()); }
+    if (panel) { panel.textContent = ''; panel.appendChild(view.tab === 'pre-token' ? boardTable() : liveTable()); }
     const res = $id('sandbox-result');
     if (res) res.textContent = sandboxResultText();
     document.querySelectorAll('.spot-card').forEach((c, i) => { c.style.borderTopColor = tierColor(DATA.rows[i]); });
@@ -669,7 +669,7 @@
   const isWrappedProduct = (row) => (row.category !== null && WRAPPED_CATEGORIES.has(row.category)) || /\b(wrapped|staked|staking)\b/i.test(row.name) || /^(Binance|Coinbase|Bybit|Kraken|Bitget|OKX|Bitfinex|Gemini)\b/.test(row.name);
 
   const dialog = h('dialog', { class: 'detail', id: 'detail', 'aria-labelledby': 'detail-title' });
-  dialog.addEventListener('close', () => { view.selected = null; writeHash(); });
+  dialog.addEventListener('close', () => { view.selected = null; writeHash(); refreshBoard(); });
 
   const comparablesBand = (row) => {
     const c = DATA.comparables;
@@ -739,6 +739,7 @@
     const row = DATA.rows.filter((r) => r.slug === slug)[0];
     if (!row) return;
     view.selected = slug;
+    refreshBoard();
     writeHash();
     dialog.textContent = '';
     const pinned = view.pins.indexOf(row.slug) >= 0;
