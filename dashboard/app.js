@@ -1,4 +1,3 @@
-// Token Radar: plain script, no network; renders the board from window.RADAR.
 (() => {
   const DATA = window.RADAR;
   if (!DATA) return;
@@ -57,7 +56,6 @@
     return node;
   };
 
-  // parseStep: split "action Cost: … Time: … Risk: …" into its parts.
   const parseStep = (s) => {
     const costAt = s.indexOf(' Cost: ');
     const timeAt = s.indexOf(' Time: ');
@@ -73,7 +71,7 @@
   const capitalParts = (steps) => (steps || []).flatMap((s) => [...s.matchAll(/\$([\d,]+) of capital/g)].map((m) => Number(m[1].replace(/,/g, ''))));
   const capitalTotal = (steps) => capitalParts(steps).reduce((a, n) => a + n, 0);
 
-  // planRollup: total capital, the hold, and the split per chain.
+  const holdUntil = (n) => { const d = new Date(DATA.as_of + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + +n); return d.getUTCDate() + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getUTCMonth()] + ' ' + d.getUTCFullYear(); };
   const planRollup = (row) => {
     const parts = capitalParts(row.farm_steps);
     const total = parts.reduce((a, n) => a + n, 0);
@@ -81,10 +79,9 @@
     const holdMatch = (row.farm_steps || []).join(' ').match(/at least (\d+) days/);
     const chains = row.chains || [];
     const split = parts.length > 2 && chains[1] ? ' · $' + (parts[0] + parts[1]).toLocaleString('en-US') + ' on ' + chains[0] + ', $' + parts[2].toLocaleString('en-US') + ' on ' + chains[1] : '';
-    return 'Plan total: $' + total.toLocaleString('en-US') + ' of capital across ' + parts.length + ' position' + (parts.length === 1 ? '' : 's') + (holdMatch ? ' · hold at least ' + holdMatch[1] + ' days' : '') + split + '.';
+    return 'Plan total: $' + total.toLocaleString('en-US') + ' of capital across ' + parts.length + ' position' + (parts.length === 1 ? '' : 's') + (holdMatch ? ' · hold at least ' + holdMatch[1] + ' days (until ' + holdUntil(holdMatch[1]) + ')' : '') + split + '.';
   };
 
-  // The farm plan is row.farm_steps from board.json — one plan, not a copy.
   const readHash = () => {
     const hash = window.location.hash.replace(/^#/, '');
     if (!hash) return;
@@ -309,7 +306,6 @@
     else compareDialog.setAttribute('open', '');
   };
 
-  // Palette: Ctrl+K jumps to a protocol by name/slug/category, or runs a command.
   const palette = h('dialog', { class: 'palette', id: 'palette', 'aria-labelledby': 'palette-title' });
   let palItems = [];
   let palIndex = 0;
@@ -671,14 +667,12 @@
     );
   };
 
-  // isWrappedProduct: the same rule the model uses, so board and detail agree.
   const WRAPPED_CATEGORIES = new Set(['Bridge', 'Canonical Bridge', 'Liquid Staking', 'Liquid Restaking', 'Restaked BTC']);
   const isWrappedProduct = (row) => (row.category !== null && WRAPPED_CATEGORIES.has(row.category)) || /\b(wrapped|staked|staking)\b/i.test(row.name) || /^(Binance|Coinbase|Bybit|Kraken|Bitget|OKX|Bitfinex|Gemini)\b/.test(row.name);
 
   const dialog = h('dialog', { class: 'detail', id: 'detail', 'aria-labelledby': 'detail-title' });
   dialog.addEventListener('close', () => { view.selected = null; writeHash(); });
 
-  // comparablesBand: this row's worth at p25/median/p75 multiples, rest fixed.
   const comparablesBand = (row) => {
     const c = DATA.comparables;
     const at = (mult) => Math.max(1, Math.round(row.tvl_usd * mult * row.growth_multiplier * row.maturity_multiplier));
