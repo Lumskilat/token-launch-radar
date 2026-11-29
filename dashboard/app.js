@@ -526,7 +526,7 @@
         onclick: () => openDetail(r.slug),
         onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDetail(r.slug); } }
       },
-        h('td', { class: 'num', text: String(sm ? i + 1 : r.rank) }),
+        h('td', { class: 'num' }, h('span', { class: 'chip rank-chip', style: 'background:' + TIER[TIERS.findIndex(([m]) => displayValue(r) >= m)], text: '#' + (sm ? i + 1 : r.rank) })),
         h('td', null, h('div', { class: 'name' },
           h('b', { text: r.name }),
           h('span', { class: 'sub', text: (r.category || 'Other') + ' on ' + (r.chains && r.chains.length ? r.chains.slice(0, 2).join(', ') : 'an unnamed chain') })
