@@ -153,7 +153,8 @@
     h('div', { class: 'top-meta' },
       h('span', { text: 'Snapshot ' + DATA.as_of }),
       h('span', { text: 'DefiLlama protocol index' }),
-      h('span', { text: DATA.model_version + ' model' })
+      h('span', { text: DATA.model_version + ' model' }),
+      h('button', { type: 'button', class: 'button', text: 'Jump to a protocol  ⌘K', onclick: openPalette })
     )
   );
 
@@ -165,7 +166,8 @@
     h('div', { class: 'facts' },
       h('div', { class: 'fact' }, h('span', { text: 'Watchlist covered' }), h('b', { text: DATA.watchlist_size + ' / ' + DATA.watchlist_size })),
       h('div', { class: 'fact' }, h('span', { text: 'Pre-token rows scored' }), h('b', { text: String(DATA.board_size) })),
-      h('div', { class: 'fact' }, h('span', { text: 'Early rows below the floor' }), h('b', { text: String(DATA.early_size) })),
+      h('div', { class: 'fact' }, h('span', { text: 'Early rows beyond the watchlist' }), h('b', { text: String(DATA.early_size) })),
+      h('div', { class: 'fact' }, h('span', { text: 'Early rows below the $50M floor' }), h('b', { text: String(DATA.early_below_floor) })),
       h('div', { class: 'fact' }, h('span', { text: 'Live-token protocols set aside' }), h('b', { text: String(DATA.live_size) })),
       h('div', { class: 'fact' }, h('span', { text: 'Median implied value' }), h('b', { text: fmtUsd(DATA.rows[Math.floor(DATA.rows.length / 2)].implied_value_usd) })),
       h('div', { class: 'fact' }, h('span', { text: 'Total implied value' }), h('b', { text: fmtUsd(DATA.rows.reduce((a, r) => a + r.implied_value_usd, 0)) }))
@@ -246,6 +248,78 @@
     if (typeof compareDialog.showModal === 'function') { if (!compareDialog.open) compareDialog.showModal(); }
     else compareDialog.setAttribute('open', '');
   };
+
+  // The command palette: Ctrl+K (or Cmd+K) jumps to any protocol by name, slug or
+  // category, or runs a board command — watchlist only, CSV export, compare, reset
+  // the sandbox. Arrow keys move, Enter runs, Esc closes. It searches the same
+  // rows the board shows, so a palette hit and a table row are never different.
+  const palette = h('dialog', { class: 'palette', id: 'palette', 'aria-labelledby': 'palette-title' });
+  let palItems = [];
+  let palIndex = 0;
+  const palCommands = () => [
+    { label: 'Show the pre-token board', hint: 'board', run: () => { view.tab = 'pre-token'; render(); } },
+    { label: 'Show the live-token table', hint: 'live tokens', run: () => { view.tab = 'live'; render(); } },
+    { label: (view.watchlistOnly ? 'Show all rows (watchlist only is on)' : 'Show the watchlist only'), hint: 'filter', run: () => { view.watchlistOnly = !view.watchlistOnly; render(); } },
+    { label: 'Export the filtered board as CSV', hint: 'download', run: exportCsv },
+    { label: 'Compare the pinned protocols', hint: 'pins', run: openCompare },
+    { label: 'Reset the model sandbox', hint: 'model', run: () => { view.sandbox = null; render(); } }
+  ];
+  const renderPalette = () => {
+    const input = document.getElementById('pal-q');
+    const q = (input ? input.value : '').trim().toLowerCase();
+    const matches = (r) => !q || [r.name, r.slug, r.category, (r.chains || []).join(' ')].join(' ').toLowerCase().indexOf(q) >= 0;
+    const rows = DATA.rows.filter(matches).slice(0, 8).map((r) => ({ kind: 'row', slug: r.slug, label: r.name, hint: '#' + r.rank + ' · ' + (r.category || 'Other') + ' · ' + fmtUsd(r.implied_value_usd) }));
+    const cmds = palCommands().filter((c) => !q || (c.label + ' ' + c.hint).toLowerCase().indexOf(q) >= 0).map((c) => ({ kind: 'cmd', label: c.label, hint: c.hint, run: c.run }));
+    palItems = rows.concat(cmds);
+    if (palIndex >= palItems.length) palIndex = Math.max(0, palItems.length - 1);
+    const list = document.getElementById('pal-list');
+    if (!list) return;
+    list.textContent = '';
+    if (palItems.length === 0) {
+      list.appendChild(h('li', { class: 'pal-empty sub', text: 'Nothing matches "' + q + '". Try a protocol name, a category or a chain.' }));
+      return;
+    }
+    palItems.forEach((item, i) => {
+      list.appendChild(h('li', null, h('button', {
+        type: 'button', class: 'pal-row', role: 'option', 'aria-selected': i === palIndex ? 'true' : 'false',
+        onclick: () => runPalette(i),
+        onmousemove: () => { if (palIndex !== i) { palIndex = i; renderPalette(); } }
+      },
+        h('span', { class: 'num', text: item.kind === 'row' ? item.hint.split(' · ')[0] : '⌘' }),
+        h('b', { text: item.label }),
+        h('span', { class: 'num', text: item.kind === 'row' ? item.hint.split(' · ').slice(1).join(' · ') : item.hint })
+      )));
+    });
+  };
+  const runPalette = (i) => {
+    const item = palItems[i];
+    if (!item) return;
+    palette.close();
+    if (item.kind === 'row') openDetail(item.slug);
+    else item.run();
+  };
+  const openPalette = () => {
+    palIndex = 0;
+    palette.textContent = '';
+    palette.appendChild(h('div', { class: 'detail-head' },
+      h('h2', { id: 'palette-title', text: 'Jump to a protocol' }),
+      h('button', { class: 'close', type: 'button', 'aria-label': 'Close the palette', text: 'Close', onclick: () => palette.close() })
+    ));
+    const input = h('input', { type: 'search', id: 'pal-q', placeholder: 'Type a protocol, category or chain — or a command', 'aria-label': 'Search protocols and commands', autocomplete: 'off' });
+    input.addEventListener('input', () => { palIndex = 0; renderPalette(); });
+    palette.appendChild(input);
+    palette.appendChild(h('ul', { class: 'pal-list', id: 'pal-list', role: 'listbox' }));
+    palette.appendChild(h('p', { class: 'pal-hint', text: '↑ ↓ to move · Enter to open · Esc to close · Ctrl+K opens this palette anywhere on the board.' }));
+    if (typeof palette.showModal === 'function') { if (!palette.open) palette.showModal(); }
+    else palette.setAttribute('open', '');
+    renderPalette();
+    input.focus();
+  };
+  palette.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); palIndex = Math.min(palItems.length - 1, palIndex + 1); renderPalette(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); palIndex = Math.max(0, palIndex - 1); renderPalette(); }
+    else if (e.key === 'Enter') { e.preventDefault(); runPalette(palIndex); }
+  });
 
   const pinnedStrip = () => {
     const rows = pinnedRows();
@@ -670,6 +744,7 @@
     mount.setAttribute('aria-busy', 'false');
     if (!dialog.isConnected) mount.appendChild(dialog);
     if (!compareDialog.isConnected) mount.appendChild(compareDialog);
+    if (!palette.isConnected) mount.appendChild(palette);
     if (view.selected) openDetail(view.selected);
   };
 
@@ -677,5 +752,6 @@
   render();
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && dialog.open) dialog.close();
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openPalette(); }
   });
 })();

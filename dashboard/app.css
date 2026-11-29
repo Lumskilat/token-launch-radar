@@ -264,3 +264,20 @@ tbody tr[data-selected="true"]{background:color-mix(in srgb,var(--accent) 8%,var
 .compare::backdrop{background:rgba(18,38,43,0.28);}
 .compare-table th:first-child{color:var(--muted);font-weight:500;}
 .compare .sub{margin-top:var(--step-3);}
+
+/* The command palette: Ctrl+K jumps to a protocol or runs a board command. */
+.palette{
+  position:fixed;inset:0;margin:12vh auto auto;width:min(560px,94vw);max-height:76vh;
+  background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-panel);padding:var(--step-4);
+  overflow-y:auto;
+}
+.palette::backdrop{background:rgba(18,38,43,0.28);}
+.palette input{width:100%;min-height:40px;padding:0 var(--step-3);border:1px solid var(--border);border-radius:var(--radius-control);background:var(--canvas);margin-top:var(--step-3);}
+.pal-list{list-style:none;margin:var(--step-3) 0 0;padding:0;display:grid;gap:2px;}
+.pal-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:var(--step-3);align-items:center;width:100%;padding:var(--step-2) var(--step-3);border:1px solid transparent;border-radius:var(--radius-control);background:none;text-align:left;}
+.pal-row:hover{border-color:var(--border);}
+.pal-row[aria-selected="true"]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 8%,var(--surface));}
+.pal-row b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.pal-row .num{color:var(--muted);font-size:12px;white-space:nowrap;}
+.pal-empty{padding:var(--step-3);}
+.pal-hint{margin-top:var(--step-3);color:var(--muted);font-size:12px;}

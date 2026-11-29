@@ -78,7 +78,7 @@ export const MODEL: ModelConstants = {
 };
 
 /** The model's version label: the dashboard names it and the rules quote it. */
-export const MODEL_VERSION = 'radar-4';
+export const MODEL_VERSION = 'radar-5';
 
 /** How many rankable pre-token protocols beyond the watchlist the board carries, by TVL. */
 export const EARLY_ROWS = 224;
@@ -169,6 +169,9 @@ export interface RadarData {
   watchlist_size: number;
   board_size: number;
   early_size: number;
+  // Early rows under the watchlist floor: the fact the board states, counted here
+  // from the rows themselves, so the label and the number can never disagree.
+  early_below_floor: number;
   live_size: number;
   comparables: Comparables;
   rows: RadarRow[];
@@ -563,6 +566,7 @@ export function buildRadar(snapshot: Snapshot, model?: ModelConstants): { board:
   const board = buildBoard(snapshot, used);
   const live = liveRows(snapshot);
   const early = board.filter((r) => !snapshot.watchlist.includes(r.slug)).length;
+  const earlyBelow = board.filter((r) => !snapshot.watchlist.includes(r.slug) && r.tvl_usd < snapshot.floor_usd).length;
   const radar: RadarData = {
     as_of: snapshot.as_of,
     source: snapshot.source,
@@ -573,6 +577,7 @@ export function buildRadar(snapshot: Snapshot, model?: ModelConstants): { board:
     watchlist_size: snapshot.watchlist.length,
     board_size: board.length,
     early_size: early,
+    early_below_floor: earlyBelow,
     live_size: live.length,
     comparables: comp,
     rows: board.map(radarRow),
