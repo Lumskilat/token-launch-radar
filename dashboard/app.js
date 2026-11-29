@@ -193,7 +193,8 @@
   };
   const TIERS = [[1e9, '$1B and up'], [5e8, '$500M-$1B'], [1e8, '$100M-$500M'], [5e7, '$50M-$100M'], [0, 'Under $50M']];
   const TIER = ['#0b6e5d', '#2e6f8e', '#5b5fa6', '#a86f0e', '#b23b2e'];
-  const tierColor = (r) => TIER[TIERS.findIndex(([m]) => displayValue(r) >= m)];
+  const tierIdx = (r) => TIERS.findIndex(([m]) => displayValue(r) >= m);
+  const tierColor = (r) => TIER[tierIdx(r)];
   const ladderView = () => {
     let top = Infinity;
     const tiers = TIERS.map(([min, label]) => {
@@ -770,6 +771,7 @@
   const openDetail = (slug) => {
     const row = DATA.rows.filter((r) => r.slug === slug)[0];
     if (!row) return;
+    const ti = tierIdx(row);
     view.selected = slug;
     refreshBoard();
     writeHash();
@@ -778,6 +780,7 @@
     dialog.appendChild(h('div', { class: 'detail-head' },
       h('div', null,
         h('span', { class: 'brand-name', text: 'Rank ' + row.rank + ' of ' + DATA.board_size }),
+        h('span', { class: 'chip rank-chip', style: 'background:' + TIER[ti], text: 'Tier ' + (ti + 1) + ' · ' + TIERS[ti][1] }),
         h('h2', { id: 'detail-title', text: row.name }),
         h('p', { class: 'sub', text: (row.category || 'Other') + ' on ' + (row.chains && row.chains.length ? row.chains.join(', ') : 'an unnamed chain') })
       ),
