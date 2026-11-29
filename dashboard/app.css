@@ -74,11 +74,11 @@ a{color:var(--accent);}
 .tabs button[aria-pressed="true"]{background:var(--ink);color:var(--surface);}
 .count{margin-left:auto;color:var(--muted);font-size:13px;align-self:center;}
 
-.panel{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-panel);overflow:hidden;}
-.table-wrap{overflow-x:auto;}
+.panel{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-panel);overflow:visible;}
+.table-wrap{overflow-x:clip;}
 table{width:100%;border-collapse:collapse;font-size:14px;}
 th,td{padding:var(--step-3) var(--step-3);border-bottom:1px solid var(--border);text-align:left;vertical-align:middle;}
-th{color:var(--muted);font-size:12px;font-weight:500;white-space:nowrap;}
+th{color:var(--muted);font-size:12px;font-weight:500;white-space:nowrap;position:sticky;top:36.5px;background:var(--surface);}
 th button{display:inline-flex;align-items:center;gap:var(--step-1);border:0;background:none;padding:0;color:inherit;font:inherit;}
 th button:hover{color:var(--ink);}
 tbody tr{cursor:pointer;}
