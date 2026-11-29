@@ -78,7 +78,7 @@ export const MODEL: ModelConstants = {
 };
 
 /** The model's version label: the dashboard names it and the rules quote it. */
-export const MODEL_VERSION = 'radar-5';
+export const MODEL_VERSION = 'radar-6';
 
 /** How many rankable pre-token protocols beyond the watchlist the board carries, by TVL. */
 export const EARLY_ROWS = 224;

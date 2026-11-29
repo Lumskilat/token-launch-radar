@@ -1,12 +1,11 @@
-// Token Radar dashboard, plain script, no network. It reads window.RADAR (the data.js
-// main.ts writes beside dashboard/) and renders the ranked board, the filters, and a
-// per-protocol detail drawer carrying the model's own inputs and the protocol's farm plan.
-// Every byte it shows comes from data.js.
+// Token Radar dashboard, plain script, no network. It reads window.RADAR (data.js) and
+// renders the board, the filters and a per-protocol detail drawer. Every byte shown
+// comes from data.js.
 (() => {
   const DATA = window.RADAR;
   if (!DATA) return;
   const mount = document.getElementById('board');
-  const view = { q: '', category: 'all', chain: 'all', tab: 'pre-token', sort: 'implied', dir: -1, selected: null, watchlistOnly: false, sandbox: null, detailTab: 'overview', pins: [] };
+  const view = { q: '', category: 'all', chain: 'all', tab: 'pre-token', sort: 'implied', dir: -1, selected: null, watchlistOnly: false, sandbox: null, detailTab: 'overview', pins: [], dense: false };
 
   const usdFmt = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
   const fmtUsd = (n) => {
@@ -156,6 +155,14 @@
       h('span', { text: DATA.model_version + ' model' }),
       h('button', { type: 'button', class: 'button', text: 'Jump to a protocol  ⌘K', onclick: openPalette })
     )
+  );
+
+  // Section rail: sticky links to each part of the page.
+  const rail = () => h('nav', { class: 'rail', 'aria-label': 'Page sections' },
+    h('a', { href: '#board-panel', text: 'Board' }),
+    h('a', { href: '#cats', text: 'Value by category' }),
+    h('a', { href: '#sandbox', text: 'Model sandbox' }),
+    h('a', { href: '#model', text: 'How the value is computed' })
   );
 
   const lede = () => h('section', { class: 'lede' },
@@ -371,11 +378,14 @@
     const live = h('button', { type: 'button', 'aria-pressed': view.tab === 'live' ? 'true' : 'false', text: 'Live token', onclick: () => { view.tab = 'live'; render(); } });
     const watchlistOnly = h('button', { type: 'button', class: 'button toggle', 'aria-pressed': view.watchlistOnly ? 'true' : 'false', text: 'Watchlist only', onclick: () => { view.watchlistOnly = !view.watchlistOnly; render(); } });
     const csv = h('button', { type: 'button', class: 'button', text: 'Export CSV', onclick: exportCsv });
+    const denseOff = h('button', { type: 'button', 'aria-pressed': !view.dense ? 'true' : 'false', text: 'Comfortable', onclick: () => { view.dense = false; render(); } });
+    const denseOn = h('button', { type: 'button', 'aria-pressed': view.dense ? 'true' : 'false', text: 'Compact', onclick: () => { view.dense = true; render(); } });
     return h('div', { class: 'controls' },
       h('div', { class: 'field' }, h('label', { for: 'q', text: 'Search' }), search),
       h('div', { class: 'field' }, h('label', { for: 'category', text: 'Category' }), select),
       h('div', { class: 'field' }, h('label', { for: 'chain', text: 'Chain' }), chainSelect),
       h('div', { class: 'field' }, h('span', { class: 'sub', text: 'Token status' }), h('div', { class: 'tabs' }, pre, live)),
+      h('div', { class: 'field' }, h('span', { class: 'sub', text: 'Density' }), h('div', { class: 'tabs' }, denseOff, denseOn)),
       h('div', { class: 'field' }, h('span', { class: 'sub', text: 'Board tools' }), h('div', { class: 'tools' }, watchlistOnly, csv)),
       h('span', { class: 'count', text: view.tab === 'pre-token' ? visibleRows().length + ' rows shown' : DATA.live.length + ' live-token protocols' })
     );
@@ -417,7 +427,7 @@
       median: median(byCategory[c])
     }));
     const maxMedian = stats[0] ? stats[0].median : 1;
-    return h('section', { class: 'panel cats', 'aria-label': 'Implied value by category' },
+    return h('section', { class: 'panel cats', id: 'cats', 'aria-label': 'Implied value by category' },
       h('div', { class: 'cats-head' },
         h('h2', { text: 'Value by category' }),
         h('p', { class: 'sub', text: 'Median implied value and protocol count per category across the whole pre-token board. Select a category to filter the board.' })
@@ -564,7 +574,7 @@
       h('input', { type: 'range', id, min: String(min), max: String(max), step: String(step), value: String(value), 'aria-label': label, oninput: readSliders }),
       h('b', { class: 'num', id: valId, text: value.toFixed(digits) })
     );
-    return h('section', { class: 'panel sandbox', 'aria-label': 'Model sandbox' },
+    return h('section', { class: 'panel sandbox', id: 'sandbox', 'aria-label': 'Model sandbox' },
       h('div', { class: 'cats-head' },
         h('h2', { text: 'Model sandbox' }),
         h('p', { class: 'sub', text: 'Re-run the implied-value model with your own constants. The board re-ranks live; the calibrated model is the default.' })
@@ -604,7 +614,7 @@
 
   const modelPanel = () => {
     const m = DATA.model;
-    return h('section', { class: 'panel model' },
+    return h('section', { class: 'panel model', id: 'model' },
       h('h2', { text: 'How implied value is computed' }),
       h('p', { class: 'sub', text: 'Every row is scored by one function of the snapshot figures. No protocol name is special-cased, and no row is hand-picked.' }),
       h('div', { class: 'formula' },
@@ -728,8 +738,10 @@
 
   const render = () => {
     mount.textContent = '';
+    document.body.classList.toggle('compact', !!view.dense);
     const shell = h('div', { class: 'shell' });
     shell.appendChild(header());
+    shell.appendChild(rail());
     shell.appendChild(lede());
     if (view.tab === 'pre-token') shell.appendChild(formulaStrip());
     if (view.tab === 'pre-token') shell.appendChild(signalsStrip());

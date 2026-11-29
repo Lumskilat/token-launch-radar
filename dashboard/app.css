@@ -1,6 +1,4 @@
-/* Token Radar look: deep slate ink on pale sea-mist, one teal accent, amber for the top
-   three. The palette, the two radii and the two type families live in :root; the rest is
-   spacing and a hairline. */
+/* Token Radar look: slate ink on sea-mist, one teal accent, amber for the top three. */
 :root{
   --canvas:#edf2f0;
   --surface:#ffffff;
@@ -281,3 +279,13 @@ tbody tr[data-selected="true"]{background:color-mix(in srgb,var(--accent) 8%,var
 .pal-row .num{color:var(--muted);font-size:12px;white-space:nowrap;}
 .pal-empty{padding:var(--step-3);}
 .pal-hint{margin-top:var(--step-3);color:var(--muted);font-size:12px;}
+
+/* Compact density: tighter spacing, type and rows. */
+body.compact{--step-2:6px;--step-3:8px;--step-4:10px;--step-5:14px;--step-6:20px;--step-7:28px;font-size:14px;}
+body.compact th,body.compact td{padding:6px 8px;}
+body.compact h1{font-size:26px;}
+
+/* Section rail: sticky jumps to each part of the page. */
+.rail{position:sticky;top:0;z-index:6;display:flex;flex-wrap:wrap;gap:var(--step-4);padding:var(--step-2) 0;background:var(--canvas);border-bottom:1px solid var(--border);}
+.rail a{font-size:13px;color:var(--muted);text-decoration:none;}
+.rail a:hover{color:var(--accent);text-decoration:underline;}
