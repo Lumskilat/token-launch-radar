@@ -26,7 +26,6 @@
     return Math.max(0, Math.round(days)) + 'd';
   };
 
-  // Recompute a row; must match board.json.
   const recompute = (row, model) => {
     const growth = Math.min(model.growth_cap, Math.max(model.growth_floor, row.change_7d ?? 0));
     const growthMult = 1 + (growth / 100) * model.growth_weight;
@@ -35,7 +34,6 @@
     return Math.max(1, Math.round(row.tvl_usd * model.base_multiple * growthMult * maturity));
   };
 
-  // h(tag, attrs, ...kids): class/text/html set props, on* are listeners.
   const h = (tag, attrs, ...kids) => {
     const node = document.createElement(tag);
     if (attrs) {
@@ -67,7 +65,6 @@
     return { action, cost, time, risk };
   };
 
-  // capitalParts: every "$N of capital" the steps name.
   const capitalParts = (steps) => (steps || []).flatMap((s) => [...s.matchAll(/\$([\d,]+) of capital/g)].map((m) => Number(m[1].replace(/,/g, ''))));
   const capitalTotal = (steps) => capitalParts(steps).reduce((a, n) => a + n, 0);
 
@@ -114,7 +111,6 @@
       return hay.indexOf(q) >= 0;
     });
   };
-  // sandboxModel: reader sliders override the calibrated constants.
   const sandboxModel = () => {
     if (!view.sandbox) return null;
     const m = DATA.model;
@@ -149,7 +145,6 @@
     )
   );
 
-  // Section rail: sticky links to each part of the page.
   const rail = () => h('nav', { class: 'rail', [AL]: 'Page sections' },
     h('a', { href: '#board-panel', text: 'Board' }),
     h('a', { href: '#cats', text: 'Value by category' }),
@@ -157,11 +152,9 @@
     h('a', { href: '#model', text: 'How the value is computed' })
   );
 
-  // Pages: Board, Model, Farm guide, Build it, Ladder.
   const PAGES = [['board', 'Board'], ['model', 'Model'], ['farm', 'Farm guide'], ['build', 'Build it'], ['ladder', 'Ladder']];
   const pageNav = () => h('div', { class: 'tabs pagenav' }, PAGES.map(([k, l]) => h('button', { ...BT, [AP]: view.page === k ? 'true' : 'false', text: l, onclick: () => { view.page = k; render(); } })));
   const modelView = () => h('div', null, modelPanel(), sandboxSection(), categoryBreakdown());
-  // farmView: the top ten, each with its rollup and the first three steps.
   const farmView = () => h('div', null,
     h('section', { class: 'panel cats' },
       h('div', { class: 'cats-head' }, h('h2', { text: 'Farm guide' }), h('p', { class: 'sub', text: 'How to farm the top ten. Open a row for the full plan.' })),
@@ -176,7 +169,6 @@
       }))
     )
   );
-  // buildView: one plan from the pinned rows (the top three until you pin).
   const buildView = () => {
     const pinned = pinnedRows();
     const rows = pinned.length ? pinned : DATA.rows.slice(0, 3);
@@ -197,7 +189,6 @@
       )
     );
   };
-  // ladderView: every row on a rung by implied value, rarest at the top.
   const TIERS = [[1e9, '$1B and up'], [5e8, '$500M-$1B'], [1e8, '$100M-$500M'], [5e7, '$50M-$100M'], [0, 'Under $50M']];
   const ladderView = () => {
     let top = Infinity;
@@ -236,7 +227,6 @@
     )
   );
 
-  // formulaStrip: the model stated on the board, constants filled in.
   const formulaStrip = () => {
     const m = DATA.model;
     return h('p', { class: 'strip' },
@@ -245,7 +235,13 @@
     );
   };
 
-  // signalsStrip: fastest-growing, youngest, largest TVL.
+  const whyStrip = () => {
+    const r = DATA.rows[0];
+    return h('p', { class: 'strip' },
+      h('span', { class: 'strip-formula num', text: '#1 ' + r.name + ' ranks first: TVL ' + fmtUsd(r.tvl_usd) + ' × ' + DATA.model.base_multiple + ' × ' + r.growth_multiplier + ' × ' + r.maturity_multiplier + ' = ' + fmtUsd(r.implied_value_usd) })
+    );
+  };
+
   const signalsStrip = () => {
     const top50 = DATA.rows.slice(0, 50);
     const grown = top50.filter((r) => r.change_7d !== null).sort((a, b) => b.change_7d - a.change_7d)[0];
@@ -264,7 +260,6 @@
     );
   };
 
-  // Pins: max 4; the compare dialog sets pinned rows side by side.
   const MAX_PINS = 4;
   const togglePin = (slug) => {
     const at = view.pins.indexOf(slug);
@@ -452,7 +447,6 @@
     )
   );
 
-  // categoryBreakdown: median implied value + count per category.
   const median = (values) => {
     const sorted = values.slice().sort((a, b) => a - b);
     const mid = Math.floor(sorted.length / 2);
@@ -578,7 +572,6 @@
     );
   };
 
-  // sandboxResultText: how many rows move rank, and the new top three.
   const sandboxResultText = () => {
     const sm = sandboxModel();
     if (!sm) return 'Move a slider to re-rank the board with your own constants. Until then the board keeps the calibrated model.';
@@ -589,7 +582,6 @@
     return moved + ' of ' + DATA.rows.length + ' rows change rank. New top three: ' + re.slice(0, 3).map((x) => x.name).join(', ') + '.';
   };
 
-  // refreshBoard: rebuild only the board panel.
   const refreshBoard = () => {
     const panel = $id('board-panel');
     if (panel) { panel.textContent = ''; panel.appendChild(boardTable()); }
@@ -597,7 +589,6 @@
     if (res) res.textContent = sandboxResultText();
   };
 
-  // sandboxSection: three sliders re-run the model live.
   const sandboxSection = () => {
     const m = DATA.model;
     const s = view.sandbox || { base: m.base_multiple, growth: m.growth_weight, floor: m.maturity_floor };
@@ -684,7 +675,6 @@
     );
   };
 
-  // detailTabContent: Overview / Model / Farm plan.
   const detailTabContent = (row) => {
     const steps = row.farm_steps || [];
     if (view.detailTab === 'model') {
@@ -782,6 +772,7 @@
     else {
     shell.appendChild(rail());
     shell.appendChild(lede());
+    if (view.tab === 'pre-token') shell.appendChild(whyStrip());
     if (view.tab === 'pre-token') shell.appendChild(formulaStrip());
     if (view.tab === 'pre-token') shell.appendChild(signalsStrip());
     shell.appendChild(controls());
