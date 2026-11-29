@@ -302,6 +302,10 @@
         )
       )
     ));
+    compareDialog.appendChild(h('p', { class: 'foot pinned-chips' },
+      h('span', { text: 'Rank colour: ' }),
+      TIERS.map((t, i) => h('span', { class: 'chip rank-chip', style: 'background:' + TIER[i], text: t[1] }))
+    ));
     compareDialog.appendChild(h('p', { class: 'sub', text: 'Same model, same snapshot: the figures above are the board rows themselves, so the comparison is the ranking, not a second opinion.' }));
     if (typeof compareDialog.showModal === 'function') { if (!compareDialog.open) compareDialog.showModal(); }
     else compareDialog.setAttribute('open', '');
