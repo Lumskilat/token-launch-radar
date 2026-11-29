@@ -131,7 +131,6 @@ tbody tr[data-selected="true"]{background:color-mix(in srgb,var(--accent) 8%,var
 .cat-median{font-size:13px;text-align:right;}
 @media (max-width:900px){.cat-row{grid-template-columns:1fr auto;grid-template-areas:"name median" "bar bar";}.cat-name{grid-area:name;}.cat-median{grid-area:median;}.cat-bar{grid-area:bar;}.cat-count{display:none;}}
 .spot-card{background:var(--surface);border:1px solid var(--border);border-top:3px solid var(--accent);border-radius:var(--radius-panel);padding:var(--step-4);cursor:pointer;display:grid;gap:var(--step-1);align-content:start;}
-.spot-card:first-child{border-top-color:var(--gold);}
 .spot-card:hover{border-color:var(--accent);}
 .spot-rank{font-family:var(--font-num);font-size:12px;color:var(--accent);}
 .spot-card:first-child .spot-rank{color:var(--gold);}

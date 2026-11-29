@@ -193,6 +193,7 @@
   };
   const TIERS = [[1e9, '$1B and up'], [5e8, '$500M-$1B'], [1e8, '$100M-$500M'], [5e7, '$50M-$100M'], [0, 'Under $50M']];
   const TIER = ['#0b6e5d', '#2e6f8e', '#5b5fa6', '#a86f0e', '#b23b2e'];
+  const tierColor = (r) => TIER[TIERS.findIndex(([m]) => displayValue(r) >= m)];
   const ladderView = () => {
     let top = Infinity;
     const tiers = TIERS.map(([min, label]) => {
@@ -491,7 +492,7 @@
     const top = DATA.rows.slice(0, 3);
     return h('section', { class: 'spotlight', [AL]: 'Top three by implied value' },
       top.map((r) => h('article', {
-        class: 'spot-card', tabindex: '0',
+        class: 'spot-card', tabindex: '0', style: 'border-top-color:' + tierColor(r),
         onclick: () => openDetail(r.slug),
         onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDetail(r.slug); } }
       },
@@ -526,7 +527,7 @@
         onclick: () => openDetail(r.slug),
         onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDetail(r.slug); } }
       },
-        h('td', { class: 'num' }, h('span', { class: 'chip rank-chip', style: 'background:' + TIER[TIERS.findIndex(([m]) => displayValue(r) >= m)], text: '#' + (sm ? i + 1 : r.rank) })),
+        h('td', { class: 'num' }, h('span', { class: 'chip rank-chip', style: 'background:' + tierColor(r), text: '#' + (sm ? i + 1 : r.rank) })),
         h('td', null, h('div', { class: 'name' },
           h('b', { text: r.name }),
           h('span', { class: 'sub', text: (r.category || 'Other') + ' on ' + (r.chains && r.chains.length ? r.chains.slice(0, 2).join(', ') : 'an unnamed chain') })
@@ -590,6 +591,7 @@
     if (panel) { panel.textContent = ''; panel.appendChild(boardTable()); }
     const res = $id('sandbox-result');
     if (res) res.textContent = sandboxResultText();
+    document.querySelectorAll('.spot-card').forEach((c, i) => { c.style.borderTopColor = tierColor(DATA.rows[i]); });
   };
 
   const sandboxSection = () => {
