@@ -2,8 +2,12 @@
 (() => {
   const DATA = window.RADAR;
   if (!DATA) return;
-  const mount = document.getElementById('board');
-  const view = { q: '', category: 'all', chain: 'all', tab: 'pre-token', sort: 'implied', dir: -1, selected: null, watchlistOnly: false, sandbox: null, detailTab: 'overview', pins: [], dense: false };
+  const $id = (id) => document.getElementById(id);
+  const AL = 'aria-label';
+  const AP = 'aria-pressed';
+  const BT = { type: 'button' };
+  const mount = $id('board');
+  const view = { q: '', category: 'all', chain: 'all', tab: 'pre-token', page: 'board', sort: 'implied', dir: -1, selected: null, watchlistOnly: false, sandbox: null, detailTab: 'overview', pins: [], dense: false };
 
   const usdFmt = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
   const fmtUsd = (n) => {
@@ -142,17 +146,79 @@
       h('span', { text: 'Snapshot ' + DATA.as_of }),
       h('span', { text: 'DefiLlama protocol index' }),
       h('span', { text: DATA.model_version + ' model' }),
-      h('button', { type: 'button', class: 'button', text: 'Jump to a protocol  ⌘K', onclick: openPalette })
+      h('button', { ...BT, class: 'button', text: 'Jump to a protocol  ⌘K', onclick: openPalette })
     )
   );
 
   // Section rail: sticky links to each part of the page.
-  const rail = () => h('nav', { class: 'rail', 'aria-label': 'Page sections' },
+  const rail = () => h('nav', { class: 'rail', [AL]: 'Page sections' },
     h('a', { href: '#board-panel', text: 'Board' }),
     h('a', { href: '#cats', text: 'Value by category' }),
     h('a', { href: '#sandbox', text: 'Model sandbox' }),
     h('a', { href: '#model', text: 'How the value is computed' })
   );
+
+  // Pages: Board, Model, Farm guide, Build it, Ladder — one nav, shared renderers.
+  const PAGES = [['board', 'Board'], ['model', 'Model'], ['farm', 'Farm guide'], ['build', 'Build it'], ['ladder', 'Ladder']];
+  const pageNav = () => h('div', { class: 'tabs pagenav' }, PAGES.map(([k, l]) => h('button', { ...BT, [AP]: view.page === k ? 'true' : 'false', text: l, onclick: () => { view.page = k; render(); } })));
+  const modelView = () => h('div', null, modelPanel(), sandboxSection(), categoryBreakdown());
+  // farmView: the top ten, each with its rollup and the first three steps.
+  const farmView = () => h('div', null,
+    h('section', { class: 'panel cats' },
+      h('div', { class: 'cats-head' }, h('h2', { text: 'Farm guide' }), h('p', { class: 'sub', text: 'How to farm the top ten. Open a row for the full plan.' })),
+      h('ol', { class: 'steps farm' }, DATA.rows.slice(0, 10).map((r) => {
+        const roll = planRollup(r.farm_steps);
+        return h('li', null,
+          h('b', { text: '#' + r.rank + ' ' + r.name + ' — ' + fmtUsd(r.implied_value_usd) }),
+          h('span', { class: 'cost', text: roll }),
+          h('span', { class: 'cost', text: (r.farm_steps || []).slice(0, 3).map((s) => parseStep(s).action).join(' → ') }),
+          h('button', { ...BT, class: 'button', text: 'Full plan', onclick: () => openDetail(r.slug) })
+        );
+      }))
+    )
+  );
+  // buildView: one plan from the pinned rows (the top three until you pin).
+  const buildView = () => {
+    const pinned = pinnedRows();
+    const rows = pinned.length ? pinned : DATA.rows.slice(0, 3);
+    const total = rows.reduce((a, r) => a + capitalTotal(r.farm_steps), 0);
+    return h('div', null,
+      h('section', { class: 'panel cats' },
+        h('div', { class: 'cats-head' }, h('h2', { text: 'Build your farm plan' }), h('p', { class: 'sub', text: pinned.length ? 'Your pinned protocols, one plan.' : 'No pins yet — the top three. Pin rows on the board to build your own.' })),
+        h('p', { class: 'rollup', text: 'Combined capital: $' + total.toLocaleString('en-US') + ' across ' + rows.length + ' protocols.' }),
+        h('ol', { class: 'steps' }, rows.flatMap((r) => (r.farm_steps || []).map((s) => {
+          const p = parseStep(s);
+          return h('li', null,
+            h('b', { text: r.name + ': ' + p.action }),
+            h('span', { class: 'cost', text: 'Cost: ' + p.cost + '. Time: ' + p.time + '.' }),
+            p.risk ? h('span', { class: 'risk', text: 'Risk: ' + p.risk + '.' }) : null
+          );
+        })))
+      )
+    );
+  };
+  // ladderView: every row on a rung by implied value, rarest at the top.
+  const TIERS = [[1e9, '$1B and up'], [5e8, '$500M-$1B'], [1e8, '$100M-$500M'], [5e7, '$50M-$100M'], [0, 'Under $50M']];
+  const ladderView = () => {
+    let top = Infinity;
+    const tiers = TIERS.map(([min, label]) => {
+      const rs = DATA.rows.filter((r) => r.implied_value_usd >= min && r.implied_value_usd < top);
+      top = min;
+      return { label, rs, sum: rs.reduce((a, r) => a + r.implied_value_usd, 0) };
+    });
+    const maxSum = Math.max(...tiers.map((t) => t.sum));
+    return h('section', { class: 'panel cats' },
+      h('div', { class: 'cats-head' }, h('h2', { text: 'The ladder' }), h('p', { class: 'sub', text: 'All ' + DATA.board_size + ' rows by implied value. Bars show each rung\u2019s share of total implied value; select a leader for its detail.' })),
+      h('ul', { class: 'cats-list' }, tiers.map((t) => h('li', null,
+        h('button', { ...BT, class: 'cat-row', onclick: () => { if (t.rs[0]) openDetail(t.rs[0].slug); } },
+          h('span', { class: 'cat-name', text: t.label }),
+          h('span', { class: 'cat-count num', text: t.rs.length + ' protocol' + (t.rs.length === 1 ? '' : 's') }),
+          h('span', { class: 'cat-bar', 'aria-hidden': 'true' }, h('i', { style: 'width:' + Math.max(3, Math.round((t.sum / maxSum) * 100)) + '%' })),
+          h('span', { class: 'cat-median num', text: t.rs.length ? 'leader: ' + t.rs[0].name : '—' })
+        )
+      )))
+    );
+  };
 
   const lede = () => h('section', { class: 'lede' },
     h('div', null,
@@ -185,12 +251,12 @@
     const grown = top50.filter((r) => r.change_7d !== null).sort((a, b) => b.change_7d - a.change_7d)[0];
     const youngest = DATA.rows.filter((r) => r.age_days !== null).sort((a, b) => a.age_days - b.age_days)[0];
     const biggest = DATA.rows.slice().sort((a, b) => b.tvl_usd - a.tvl_usd)[0];
-    const signal = (label, row, detail) => h('button', { type: 'button', class: 'signal', onclick: () => openDetail(row.slug) },
+    const signal = (label, row, detail) => h('button', { ...BT, class: 'signal', onclick: () => openDetail(row.slug) },
       h('span', { class: 'signal-label', text: label }),
       h('b', { text: row.name }),
       h('span', { class: 'num', text: detail })
     );
-    return h('section', { class: 'signals', 'aria-label': 'Top signals' },
+    return h('section', { class: 'signals', [AL]: 'Top signals' },
       h('span', { class: 'signals-title', text: 'Top signals' }),
       grown ? signal('Fastest growing · 7d', grown, fmtPct(grown.change_7d)) : null,
       youngest ? signal('Youngest · no token', youngest, fmtAge(youngest.age_days)) : null,
@@ -219,7 +285,7 @@
         h('span', { class: 'brand-name', text: rows.length + ' pinned protocols, side by side' }),
         h('h2', { id: 'compare-title', text: 'Compare pinned rows' })
       ),
-      h('button', { class: 'close', type: 'button', 'aria-label': 'Close comparison', text: 'Close', onclick: () => compareDialog.close() })
+      h('button', { class: 'close', ...BT, [AL]: 'Close comparison', text: 'Close', onclick: () => compareDialog.close() })
     ));
     const fact = (label, fn) => h('tr', null, h('th', { scope: 'row', text: label }), rows.map((r) => h('td', { class: 'num', text: fn(r) })));
     compareDialog.appendChild(h('div', { class: 'table-wrap' },
@@ -254,14 +320,14 @@
     { label: 'Reset the model sandbox', hint: 'model', run: () => { view.sandbox = null; render(); } }
   ];
   const renderPalette = () => {
-    const input = document.getElementById('pal-q');
+    const input = $id('pal-q');
     const q = (input ? input.value : '').trim().toLowerCase();
     const matches = (r) => !q || [r.name, r.slug, r.category, (r.chains || []).join(' ')].join(' ').toLowerCase().indexOf(q) >= 0;
     const rows = DATA.rows.filter(matches).slice(0, 8).map((r) => ({ kind: 'row', slug: r.slug, label: r.name, hint: '#' + r.rank + ' · ' + (r.category || 'Other') + ' · ' + fmtUsd(r.implied_value_usd) }));
     const cmds = palCommands().filter((c) => !q || (c.label + ' ' + c.hint).toLowerCase().indexOf(q) >= 0).map((c) => ({ kind: 'cmd', label: c.label, hint: c.hint, run: c.run }));
     palItems = rows.concat(cmds);
     if (palIndex >= palItems.length) palIndex = Math.max(0, palItems.length - 1);
-    const list = document.getElementById('pal-list');
+    const list = $id('pal-list');
     if (!list) return;
     list.textContent = '';
     if (palItems.length === 0) {
@@ -270,7 +336,7 @@
     }
     palItems.forEach((item, i) => {
       list.appendChild(h('li', null, h('button', {
-        type: 'button', class: 'pal-row', role: 'option', 'aria-selected': i === palIndex ? 'true' : 'false',
+        ...BT, class: 'pal-row', role: 'option', 'aria-selected': i === palIndex ? 'true' : 'false',
         onclick: () => runPalette(i),
         onmousemove: () => { if (palIndex !== i) { palIndex = i; renderPalette(); } }
       },
@@ -292,9 +358,9 @@
     palette.textContent = '';
     palette.appendChild(h('div', { class: 'detail-head' },
       h('h2', { id: 'palette-title', text: 'Jump to a protocol' }),
-      h('button', { class: 'close', type: 'button', 'aria-label': 'Close the palette', text: 'Close', onclick: () => palette.close() })
+      h('button', { class: 'close', ...BT, [AL]: 'Close the palette', text: 'Close', onclick: () => palette.close() })
     ));
-    const input = h('input', { type: 'search', id: 'pal-q', placeholder: 'Type a protocol, category or chain — or a command', 'aria-label': 'Search protocols and commands', autocomplete: 'off' });
+    const input = h('input', { type: 'search', id: 'pal-q', placeholder: 'Type a protocol, category or chain — or a command', [AL]: 'Search protocols and commands', autocomplete: 'off' });
     input.addEventListener('input', () => { palIndex = 0; renderPalette(); });
     palette.appendChild(input);
     palette.appendChild(h('ul', { class: 'pal-list', id: 'pal-list', role: 'listbox' }));
@@ -312,15 +378,15 @@
 
   const pinnedStrip = () => {
     const rows = pinnedRows();
-    return h('section', { class: 'pinned', 'aria-label': 'Pinned for compare' },
+    return h('section', { class: 'pinned', [AL]: 'Pinned for compare' },
       h('span', { class: 'pinned-title', text: 'Pinned for compare' }),
       rows.length === 0
         ? h('span', { class: 'sub', text: 'None yet — pin a row (☆) to compare protocols side by side, up to four.' })
         : h('span', { class: 'pinned-chips' }, rows.map((r) => h('span', { class: 'chip' },
-            h('button', { type: 'button', text: '#' + r.rank + ' ' + r.name, onclick: () => openDetail(r.slug) }),
-            h('button', { type: 'button', class: 'chip-x', 'aria-label': 'Unpin ' + r.name, text: '×', onclick: () => togglePin(r.slug) })
+            h('button', { ...BT, text: '#' + r.rank + ' ' + r.name, onclick: () => openDetail(r.slug) }),
+            h('button', { ...BT, class: 'chip-x', [AL]: 'Unpin ' + r.name, text: '×', onclick: () => togglePin(r.slug) })
           ))),
-      rows.length >= 2 ? h('button', { class: 'button primary', type: 'button', text: 'Compare ' + rows.length, onclick: openCompare }) : null
+      rows.length >= 2 ? h('button', { class: 'button primary', ...BT, text: 'Compare ' + rows.length, onclick: openCompare }) : null
     );
   };
 
@@ -341,9 +407,9 @@
 
   const controls = () => {
     const categories = [...new Set(DATA.rows.map((r) => r.category || 'Other'))].sort();
-    const search = h('input', { type: 'search', id: 'q', placeholder: 'Search name, category or chain', value: view.q, 'aria-label': 'Search the board' });
+    const search = h('input', { type: 'search', id: 'q', placeholder: 'Search name, category or chain', value: view.q, [AL]: 'Search the board' });
     search.addEventListener('input', () => { view.q = search.value; writeHash(); render(); });
-    const select = h('select', { id: 'category', 'aria-label': 'Filter by category' },
+    const select = h('select', { id: 'category', [AL]: 'Filter by category' },
       h('option', { value: 'all', text: 'All categories' }),
       categories.map((c) => h('option', { value: c, text: c, selected: c === view.category ? 'selected' : null }))
     );
@@ -351,17 +417,17 @@
     const chainCounts = {};
     DATA.rows.forEach((r) => (r.chains || []).forEach((c) => { chainCounts[c] = (chainCounts[c] || 0) + 1; }));
     const chains = Object.keys(chainCounts).sort((a, b) => chainCounts[b] - chainCounts[a]);
-    const chainSelect = h('select', { id: 'chain', 'aria-label': 'Filter by chain' },
+    const chainSelect = h('select', { id: 'chain', [AL]: 'Filter by chain' },
       h('option', { value: 'all', text: 'All chains' }),
       chains.map((c) => h('option', { value: c, text: c + ' (' + chainCounts[c] + ')', selected: c === view.chain ? 'selected' : null }))
     );
     chainSelect.addEventListener('change', () => { view.chain = chainSelect.value; writeHash(); render(); });
-    const pre = h('button', { type: 'button', 'aria-pressed': view.tab === 'pre-token' ? 'true' : 'false', text: 'Pre-token', onclick: () => { view.tab = 'pre-token'; render(); } });
-    const live = h('button', { type: 'button', 'aria-pressed': view.tab === 'live' ? 'true' : 'false', text: 'Live token', onclick: () => { view.tab = 'live'; render(); } });
-    const watchlistOnly = h('button', { type: 'button', class: 'button toggle', 'aria-pressed': view.watchlistOnly ? 'true' : 'false', text: 'Watchlist only', onclick: () => { view.watchlistOnly = !view.watchlistOnly; render(); } });
-    const csv = h('button', { type: 'button', class: 'button', text: 'Export CSV', onclick: exportCsv });
-    const denseOff = h('button', { type: 'button', 'aria-pressed': !view.dense ? 'true' : 'false', text: 'Comfortable', onclick: () => { view.dense = false; render(); } });
-    const denseOn = h('button', { type: 'button', 'aria-pressed': view.dense ? 'true' : 'false', text: 'Compact', onclick: () => { view.dense = true; render(); } });
+    const pre = h('button', { ...BT, [AP]: view.tab === 'pre-token' ? 'true' : 'false', text: 'Pre-token', onclick: () => { view.tab = 'pre-token'; render(); } });
+    const live = h('button', { ...BT, [AP]: view.tab === 'live' ? 'true' : 'false', text: 'Live token', onclick: () => { view.tab = 'live'; render(); } });
+    const watchlistOnly = h('button', { ...BT, class: 'button toggle', [AP]: view.watchlistOnly ? 'true' : 'false', text: 'Watchlist only', onclick: () => { view.watchlistOnly = !view.watchlistOnly; render(); } });
+    const csv = h('button', { ...BT, class: 'button', text: 'Export CSV', onclick: exportCsv });
+    const denseOff = h('button', { ...BT, [AP]: !view.dense ? 'true' : 'false', text: 'Comfortable', onclick: () => { view.dense = false; render(); } });
+    const denseOn = h('button', { ...BT, [AP]: view.dense ? 'true' : 'false', text: 'Compact', onclick: () => { view.dense = true; render(); } });
     return h('div', { class: 'controls' },
       h('div', { class: 'field' }, h('label', { for: 'q', text: 'Search' }), search),
       h('div', { class: 'field' }, h('label', { for: 'category', text: 'Category' }), select),
@@ -375,7 +441,7 @@
 
   const sortHeader = (key, label) => h('th', { scope: 'col' },
     h('button', {
-      type: 'button',
+      ...BT,
       onclick: () => {
         if (view.sort === key) view.dir = -view.dir;
         else { view.sort = key; view.dir = -1; }
@@ -406,14 +472,14 @@
       median: median(byCategory[c])
     }));
     const maxMedian = stats[0] ? stats[0].median : 1;
-    return h('section', { class: 'panel cats', id: 'cats', 'aria-label': 'Implied value by category' },
+    return h('section', { class: 'panel cats', id: 'cats', [AL]: 'Implied value by category' },
       h('div', { class: 'cats-head' },
         h('h2', { text: 'Value by category' }),
         h('p', { class: 'sub', text: 'Median implied value and protocol count per category across the whole pre-token board. Select a category to filter the board.' })
       ),
       h('ul', { class: 'cats-list' }, stats.map((s) => h('li', null,
         h('button', {
-          type: 'button', class: 'cat-row', 'aria-pressed': view.category === s.category ? 'true' : 'false',
+          ...BT, class: 'cat-row', [AP]: view.category === s.category ? 'true' : 'false',
           onclick: () => { view.category = view.category === s.category ? 'all' : s.category; writeHash(); render(); }
         },
           h('span', { class: 'cat-name', text: s.category }),
@@ -427,7 +493,7 @@
 
   const spotlight = () => {
     const top = DATA.rows.slice(0, 3);
-    return h('section', { class: 'spotlight', 'aria-label': 'Top three by implied value' },
+    return h('section', { class: 'spotlight', [AL]: 'Top three by implied value' },
       top.map((r) => h('article', {
         class: 'spot-card', tabindex: '0',
         onclick: () => openDetail(r.slug),
@@ -449,7 +515,7 @@
       return h('div', { class: 'panel' }, h('div', { class: 'empty' },
         h('h2', { text: 'No protocol matches that filter' }),
         h('p', { text: 'Clear the search or pick another category to see the board again.' }),
-        h('button', { class: 'button primary', type: 'button', text: 'Clear filters', onclick: () => { view.q = ''; view.category = 'all'; view.chain = 'all'; writeHash(); render(); } })
+        h('button', { class: 'button primary', ...BT, text: 'Clear filters', onclick: () => { view.q = ''; view.category = 'all'; view.chain = 'all'; writeHash(); render(); } })
       ));
     }
     const max = displayValue(list[0]) || 1;
@@ -478,8 +544,8 @@
         )),
         h('td', null, h('span', { class: 'status', text: 'no token' })),
         h('td', null, h('button', {
-          type: 'button', class: 'pin-btn', 'aria-pressed': pinned ? 'true' : 'false',
-          'aria-label': (pinned ? 'Unpin ' : 'Pin ') + r.name + ' for compare', text: pinned ? '★' : '☆',
+          ...BT, class: 'pin-btn', [AP]: pinned ? 'true' : 'false',
+          [AL]: (pinned ? 'Unpin ' : 'Pin ') + r.name + ' for compare', text: pinned ? '★' : '☆',
           onclick: (e) => { e.stopPropagation(); togglePin(r.slug); }
         }))
       );
@@ -507,7 +573,7 @@
     return h('div', null,
       h('p', { class: 'banner' },
         h('span', { text: 'Sandbox re-ranking: base ' + sm.base_multiple.toFixed(2) + ' · growth weight ' + sm.growth_weight.toFixed(2) + ' · maturity floor ' + sm.maturity_floor.toFixed(2) + '. ' + sandboxResultText() + ' These ranks and values are the sandbox model, not the board. ' }),
-        h('button', { class: 'button', type: 'button', text: 'Reset', onclick: () => { view.sandbox = null; render(); } })
+        h('button', { class: 'button', ...BT, text: 'Reset', onclick: () => { view.sandbox = null; render(); } })
       ),
       panel
     );
@@ -526,9 +592,9 @@
 
   // refreshBoard: rebuild only the board panel, so a slider keeps its focus.
   const refreshBoard = () => {
-    const panel = document.getElementById('board-panel');
+    const panel = $id('board-panel');
     if (panel) { panel.textContent = ''; panel.appendChild(boardTable()); }
-    const res = document.getElementById('sandbox-result');
+    const res = $id('sandbox-result');
     if (res) res.textContent = sandboxResultText();
   };
 
@@ -537,21 +603,21 @@
     const m = DATA.model;
     const s = view.sandbox || { base: m.base_multiple, growth: m.growth_weight, floor: m.maturity_floor };
     const readSliders = () => {
-      const base = Number(document.getElementById('sand-base').value);
-      const growth = Number(document.getElementById('sand-growth').value);
-      const floor = Number(document.getElementById('sand-floor').value);
+      const base = Number($id('sand-base').value);
+      const growth = Number($id('sand-growth').value);
+      const floor = Number($id('sand-floor').value);
       view.sandbox = { base, growth, floor };
-      document.getElementById('sand-base-val').textContent = base.toFixed(4);
-      document.getElementById('sand-growth-val').textContent = growth.toFixed(2);
-      document.getElementById('sand-floor-val').textContent = floor.toFixed(2);
+      $id('sand-base-val').textContent = base.toFixed(4);
+      $id('sand-growth-val').textContent = growth.toFixed(2);
+      $id('sand-floor-val').textContent = floor.toFixed(2);
       refreshBoard();
     };
     const slider = (id, label, min, max, step, value, valId, digits) => h('label', { class: 'sand-field' },
       h('span', { text: label }),
-      h('input', { type: 'range', id, min: String(min), max: String(max), step: String(step), value: String(value), 'aria-label': label, oninput: readSliders }),
+      h('input', { type: 'range', id, min: String(min), max: String(max), step: String(step), value: String(value), [AL]: label, oninput: readSliders }),
       h('b', { class: 'num', id: valId, text: value.toFixed(digits) })
     );
-    return h('section', { class: 'panel sandbox', id: 'sandbox', 'aria-label': 'Model sandbox' },
+    return h('section', { class: 'panel sandbox', id: 'sandbox', [AL]: 'Model sandbox' },
       h('div', { class: 'cats-head' },
         h('h2', { text: 'Model sandbox' }),
         h('p', { class: 'sub', text: 'Re-run the implied-value model with your own constants. The board re-ranks live; the calibrated model is the default.' })
@@ -562,7 +628,7 @@
         slider('sand-floor', 'Maturity floor', 0.3, 0.8, 0.05, s.floor, 'sand-floor-val', 2)
       ),
       h('p', { class: 'sub', id: 'sandbox-result', text: sandboxResultText() }),
-      h('button', { class: 'button', type: 'button', text: 'Reset to the calibrated model', onclick: () => { view.sandbox = null; render(); } })
+      h('button', { class: 'button', ...BT, text: 'Reset to the calibrated model', onclick: () => { view.sandbox = null; render(); } })
     );
   };
 
@@ -690,15 +756,15 @@
         h('p', { class: 'sub', text: (row.category || 'Other') + ' on ' + (row.chains && row.chains.length ? row.chains.join(', ') : 'an unnamed chain') })
       ),
       h('div', { class: 'detail-actions' },
-        h('button', { class: 'pin-btn big', type: 'button', 'aria-pressed': pinned ? 'true' : 'false', text: pinned ? '★ Pinned' : '☆ Pin', onclick: () => togglePin(row.slug) }),
-        h('button', { class: 'close', type: 'button', 'aria-label': 'Close details', text: 'Close', onclick: () => dialog.close() })
+        h('button', { class: 'pin-btn big', ...BT, [AP]: pinned ? 'true' : 'false', text: pinned ? '★ Pinned' : '☆ Pin', onclick: () => togglePin(row.slug) }),
+        h('button', { class: 'close', ...BT, [AL]: 'Close details', text: 'Close', onclick: () => dialog.close() })
       )
     ));
     dialog.appendChild(h('p', { class: 'equation-line num', text: 'TVL ' + fmtUsd(row.tvl_usd) + ' × ' + DATA.model.base_multiple + ' × ' + row.growth_multiplier + ' × ' + row.maturity_multiplier + ' = ' + fmtUsd(row.implied_value_usd) }));
     if (isWrappedProduct(row)) {
       dialog.appendChild(h('p', { class: 'note', text: "Wrapped, staked or bridged product: the underlying token already trades, so this row ranks the product's scale, not a new token launch." }));
     }
-    const tabBtn = (key, label) => h('button', { type: 'button', class: 'detail-tab', role: 'tab', 'aria-selected': view.detailTab === key ? 'true' : 'false', text: label, onclick: () => { view.detailTab = key; openDetail(row.slug); } });
+    const tabBtn = (key, label) => h('button', { ...BT, class: 'detail-tab', role: 'tab', 'aria-selected': view.detailTab === key ? 'true' : 'false', text: label, onclick: () => { view.detailTab = key; openDetail(row.slug); } });
     dialog.appendChild(h('div', { class: 'detail-tabs', role: 'tablist' }, tabBtn('overview', 'Overview'), tabBtn('model', 'Model'), tabBtn('farm', 'Farm plan')));
     dialog.appendChild(detailTabContent(row));
     if (typeof dialog.showModal === 'function') {
@@ -713,6 +779,10 @@
     document.body.classList.toggle('compact', !!view.dense);
     const shell = h('div', { class: 'shell' });
     shell.appendChild(header());
+    shell.appendChild(pageNav());
+    const pageFn = { model: modelView, farm: farmView, build: buildView, ladder: ladderView }[view.page];
+    if (pageFn) shell.appendChild(pageFn());
+    else {
     shell.appendChild(rail());
     shell.appendChild(lede());
     if (view.tab === 'pre-token') shell.appendChild(formulaStrip());
@@ -724,6 +794,7 @@
     if (view.tab === 'pre-token') shell.appendChild(categoryBreakdown());
     if (view.tab === 'pre-token') shell.appendChild(sandboxSection());
     if (view.tab === 'pre-token') shell.appendChild(modelPanel());
+    }
     mount.appendChild(shell);
     mount.setAttribute('aria-busy', 'false');
     if (!dialog.isConnected) mount.appendChild(dialog);
