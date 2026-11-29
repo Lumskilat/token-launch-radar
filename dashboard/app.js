@@ -6,7 +6,7 @@
   const AP = 'aria-pressed';
   const BT = { type: 'button' };
   const mount = $id('board');
-  const view = { q: '', category: 'all', chain: 'all', tab: 'pre-token', page: 'board', sort: 'implied', dir: -1, selected: null, watchlistOnly: false, sandbox: null, detailTab: 'overview', pins: [], dense: false };
+  const view = { q: '', category: 'all', chain: 'all', tab: 'pre-token', page: 'board', sort: 'implied', dir: -1, selected: null, watchlistOnly: false, sandbox: null, detailTab: 'overview', pins: [], dense: false, done: {} };
 
   const usdFmt = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
   const fmtUsd = (n) => {
@@ -706,12 +706,14 @@
     }
     if (view.detailTab === 'farm') {
       const rollup = planRollup(row);
+      const n = steps.filter((s, i) => view.done[row.slug + ':' + i]).length;
       return h('section', { class: 'detail-section' },
         h('h3', { text: 'Farm plan' }),
-        rollup ? h('p', { class: 'rollup', text: rollup }) : null,
-        h('ol', { class: 'steps' }, steps.map((s) => {
+        rollup ? h('p', { class: 'rollup', text: rollup + (n ? ' ' + n + ' of ' + steps.length + ' steps done.' : '') }) : null,
+        h('ol', { class: 'steps' }, steps.map((s, i) => {
           const p = parseStep(s);
           return h('li', null,
+            h('input', { type: 'checkbox', checked: view.done[row.slug + ':' + i] ? '' : null, [AL]: 'Step ' + (i + 1) + ' done', onchange: (e) => { view.done[row.slug + ':' + i] = e.target.checked; openDetail(row.slug); } }),
             h('b', { text: p.action }),
             h('span', { class: 'cost', text: 'Cost: ' + p.cost + '. Time: ' + p.time + '.' }),
             p.risk ? h('span', { class: 'risk', text: 'Risk: ' + p.risk + '.' }) : null
