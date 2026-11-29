@@ -206,3 +206,61 @@ tbody tr[data-selected="true"]{background:color-mix(in srgb,var(--accent) 8%,var
   background:var(--canvas);font-size:13px;color:var(--muted);
 }
 @media (max-width:900px){.sand-field{grid-template-columns:1fr;gap:var(--step-1);}.sand-field b{text-align:left;}}
+
+/* Top signals: one slim strip of three readings, each a button into its protocol. */
+.signals{
+  display:flex;flex-wrap:wrap;align-items:center;gap:var(--step-2) var(--step-4);
+  padding:var(--step-2) var(--step-4);margin-bottom:var(--step-4);
+  border:1px solid var(--border);border-radius:var(--radius-panel);background:var(--surface);font-size:13px;
+}
+.signals-title{font-family:var(--font-num);color:var(--muted);font-size:12px;letter-spacing:0.02em;}
+.signal{display:flex;align-items:baseline;gap:var(--step-2);border:0;background:none;padding:0;text-align:left;}
+.signal:hover b{color:var(--accent);}
+.signal-label{color:var(--muted);font-size:12px;white-space:nowrap;}
+.signal b{font-weight:600;white-space:nowrap;}
+.signal .num{color:var(--accent);}
+
+/* Pinned for compare: a slim strip under the controls; chips for pinned rows. */
+.pinned{
+  display:flex;flex-wrap:wrap;align-items:center;gap:var(--step-2) var(--step-3);
+  padding:var(--step-2) var(--step-4);margin-bottom:var(--step-4);
+  border:1px dashed var(--border);border-radius:var(--radius-panel);font-size:13px;
+}
+.pinned-title{font-family:var(--font-num);color:var(--muted);font-size:12px;letter-spacing:0.02em;}
+.pinned-chips{display:flex;flex-wrap:wrap;gap:var(--step-2);}
+.chip{display:inline-flex;align-items:center;gap:2px;border:1px solid var(--border);border-radius:999px;background:var(--surface);padding:2px 2px 2px var(--step-3);}
+.chip button{border:0;background:none;padding:0;font:inherit;}
+.chip button:hover{color:var(--accent);}
+.chip-x{padding:0 var(--step-2);color:var(--muted);font-size:15px;line-height:1;}
+.pinned .button{margin-left:auto;}
+
+/* Pin buttons: a star in each table row and in the detail drawer header. */
+.pin-btn{border:0;background:none;font-size:16px;line-height:1;padding:var(--step-1) var(--step-2);color:var(--muted);}
+.pin-btn[aria-pressed="true"]{color:var(--gold);}
+.pin-btn.big{border:1px solid var(--border);border-radius:var(--radius-control);background:var(--surface);font-size:13px;white-space:nowrap;}
+.detail-actions{display:flex;gap:var(--step-2);flex:none;}
+
+/* Detail drawer tabs: Overview, Model, Farm plan. */
+.detail-tabs{display:flex;gap:var(--step-1);margin-top:var(--step-4);padding:3px;border:1px solid var(--border);border-radius:var(--radius-control);background:var(--canvas);}
+.detail-tab{flex:1;min-height:32px;border:0;border-radius:6px;background:transparent;color:var(--muted);font-size:13px;}
+.detail-tab[aria-selected="true"]{background:var(--ink);color:var(--surface);}
+.equation-line{margin-top:var(--step-3);padding:var(--step-2) var(--step-3);border:1px solid var(--border);border-radius:var(--radius-control);background:var(--canvas);font-size:13px;overflow-wrap:anywhere;}
+
+/* A farm step's risk, on its own line under its cost and time. */
+.risk{display:block;color:var(--gold);font-size:12px;font-family:var(--font-num);margin-top:2px;}
+
+/* The comparables band in the Model tab: p25, median and p75 of the same row. */
+.band{display:grid;gap:var(--step-2);font-family:var(--font-num);font-size:13px;}
+.band div{display:flex;justify-content:space-between;gap:var(--step-3);}
+.band span{color:var(--muted);}
+.band-mid{padding:var(--step-2) var(--step-3);border:1px solid var(--accent);border-radius:var(--radius-control);background:color-mix(in srgb,var(--accent) 8%,var(--surface));}
+
+/* The compare dialog: pinned rows side by side on the same figures. */
+.compare{
+  position:fixed;inset:0;margin:auto;width:min(960px,94vw);max-height:88vh;
+  background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-panel);padding:var(--step-5);
+  overflow-y:auto;
+}
+.compare::backdrop{background:rgba(18,38,43,0.28);}
+.compare-table th:first-child{color:var(--muted);font-weight:500;}
+.compare .sub{margin-top:var(--step-3);}

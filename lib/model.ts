@@ -78,7 +78,7 @@ export const MODEL: ModelConstants = {
 };
 
 /** The model's version label: the dashboard names it and the rules quote it. */
-export const MODEL_VERSION = 'radar-3';
+export const MODEL_VERSION = 'radar-4';
 
 /** How many rankable pre-token protocols beyond the watchlist the board carries, by TVL. */
 export const EARLY_ROWS = 224;
@@ -86,11 +86,12 @@ export const EARLY_ROWS = 224;
 /** How many live-token protocols the Live token view carries, by market cap. */
 export const LIVE_ROWS = 24;
 
-/** A farm step: the action, what it costs, and how long it takes. */
+/** A farm step: the action, what it costs, how long it takes, and what can go wrong. */
 export interface FarmStep {
   text: string;
   cost: string;
   time: string;
+  risk: string;
 }
 
 /** One row of board.json: the ranked board's row. */
@@ -347,9 +348,9 @@ export function buildBoard(snapshot: Snapshot, model?: ModelConstants): BoardRow
 
 const round4 = (n: number): number => Math.round(n * 1e4) / 1e4;
 
-/** A step as one string: its action, then its cost and time, within the gate's 20..600 characters. */
+/** A step as one string: its action, then its cost, time and risk, within the gate's 20..600 characters. */
 export function stepText(step: FarmStep): string {
-  let s = `${step.text} Cost: ${step.cost}. Time: ${step.time}.`;
+  let s = `${step.text} Cost: ${step.cost}. Time: ${step.time}. Risk: ${step.risk}.`;
   if (s.length > 600) s = `${s.slice(0, 596)}...`;
   if (s.length < 20) s = `${s} Hold the position and check the protocol's own page.`;
   return s;
@@ -435,8 +436,25 @@ function weeklyActionFor(p: SnapshotProtocol): string {
   return `Do one small qualifying action, such as a deposit, a swap, a vote or a claim.`;
 }
 
+/** What can go wrong with the category's main position, in the words a farmer can weigh. */
+function riskFor(p: SnapshotProtocol): string {
+  const c = (p.category ?? '').toLowerCase();
+  if (c.includes('lend') || c.includes('cdp') || c.includes('collateral')) return 'smart-contract bug, or liquidation if the collateral falls';
+  if (c.includes('dex') || c.includes('yield') || c.includes('leveraged farm')) return 'impermanent loss and smart-contract bug';
+  if (c.includes('bridge')) return 'bridge contract bug or delayed finality';
+  if (c.includes('staking') || c.includes('restak')) return 'slashing or a smart-contract bug';
+  if (c.includes('perpetual') || c.includes('derivative')) return 'liquidation and funding-rate cost';
+  if (c.includes('prediction')) return 'the market can resolve against the position';
+  if (c.includes('curator') || c.includes('allocator')) return 'the vault strategy can underperform or hold a buggy asset';
+  if (c.includes('stable')) return 'the stable asset can depeg';
+  if (c.includes('rwa')) return 'the underlying asset or its custodian can fail';
+  if (c.includes('insurance')) return 'a claim can be denied under the policy terms';
+  if (c.includes('chain')) return 'the network can halt or its bridge can fail';
+  return 'smart-contract bug in the protocol';
+}
+
 /**
- * A protocol's farm plan: eight steps, each an action with a cost and a time. The plan is derived
+ * A protocol's farm plan: eight steps, each an action with a cost, a time and a risk. The plan is derived
  * from the protocol's own record (category, chains, TVL, age), never from a hand-written list of names.
  */
 export function farmSteps(p: SnapshotProtocol, age: number | null): FarmStep[] {
@@ -445,21 +463,25 @@ export function farmSteps(p: SnapshotProtocol, age: number | null): FarmStep[] {
   const hold = holdDaysFor(age);
   const gas = gasFor(chain);
   const secondChain = p.chains.length > 1 ? p.chains[1]! : null;
+  const mainRisk = riskFor(p);
   const steps: FarmStep[] = [
     {
       text: `Use a fresh wallet that holds only the funds you plan to farm, and keep its seed phrase offline.`,
       cost: 'under $3 of gas for the first transaction',
       time: '5 minutes',
+      risk: 'if the seed phrase leaks or is lost, the funds are gone',
     },
     {
       text: actionFor(p, capital, chain),
       cost: `$${capital} of capital and ${gas}`,
       time: '15 minutes to set up',
+      risk: mainRisk,
     },
     {
       text: secondActionFor(p, capital, chain),
       cost: `$${Math.max(10, Math.round(capital / 5))} of capital and ${gas}`,
       time: '10 minutes',
+      risk: 'same as the main position, at a smaller size',
     },
     {
       text: secondChain !== null
@@ -467,26 +489,31 @@ export function farmSteps(p: SnapshotProtocol, age: number | null): FarmStep[] {
         : `Open the protocol's own points or rewards page and write down your current points balance and rank, so you can tell later whether the activity counted.`,
       cost: secondChain !== null ? `$${Math.max(10, Math.round(capital / 5))} of capital and ${gasFor(secondChain)}` : 'no fee to check',
       time: secondChain !== null ? '15 minutes' : '10 minutes',
+      risk: secondChain !== null ? 'bridge and second-chain contract risk' : 'none, reading the page moves no funds',
     },
     {
       text: `Keep doing one small qualifying action each week: ${weeklyActionFor(p)}`,
       cost: 'about $2 of gas a week',
       time: '10 minutes a week',
+      risk: 'gas costs add up, so skip a week rather than overpay',
     },
     {
       text: `Hold the position for at least ${hold} days so the activity is counted in more than one snapshot.`,
       cost: `the $${capital} stays in the position`,
       time: `${hold} days`,
+      risk: 'the token can launch while the funds sit in the position',
     },
     {
       text: `Before you withdraw, open the protocol's own points or rewards page and claim only from the link it publishes.`,
       cost: 'no fee to check, and never pay to claim',
       time: '10 minutes',
+      risk: 'fake claim links, so only use the link the protocol itself publishes',
     },
     {
       text: `Write the wallet, the dates and every transaction in a farm log, then unwind in reverse order: claim, close the second position, then withdraw the main one.`,
       cost: 'nothing but the log, plus gas to unwind',
       time: '15 minutes to unwind',
+      risk: 'withdrawing in the wrong order can strand funds, so follow the order above',
     },
   ];
   return steps;

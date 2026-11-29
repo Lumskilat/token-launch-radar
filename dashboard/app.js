@@ -6,7 +6,7 @@
   const DATA = window.RADAR;
   if (!DATA) return;
   const mount = document.getElementById('board');
-  const view = { q: '', category: 'all', chain: 'all', tab: 'pre-token', sort: 'implied', dir: -1, selected: null, watchlistOnly: false, sandbox: null };
+  const view = { q: '', category: 'all', chain: 'all', tab: 'pre-token', sort: 'implied', dir: -1, selected: null, watchlistOnly: false, sandbox: null, detailTab: 'overview', pins: [] };
 
   const usdFmt = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
   const fmtUsd = (n) => {
@@ -57,6 +57,33 @@
       else node.appendChild(kid);
     }
     return node;
+  };
+
+  // A farm step as the model wrote it — "action Cost: … Time: … Risk: …" — split back
+  // into its parts, so the Farm plan tab can show each step's risk on its own line.
+  const parseStep = (s) => {
+    const costAt = s.indexOf(' Cost: ');
+    const timeAt = s.indexOf(' Time: ');
+    const riskAt = s.indexOf(' Risk: ');
+    const action = costAt >= 0 ? s.slice(0, costAt) : s;
+    const cost = costAt >= 0 && timeAt > costAt ? s.slice(costAt + 7, timeAt).replace(/\.$/, '') : '';
+    const time = timeAt >= 0 && riskAt > timeAt ? s.slice(timeAt + 7, riskAt).replace(/\.$/, '') : '';
+    const risk = riskAt >= 0 ? s.slice(riskAt + 7).replace(/\.$/, '') : '';
+    return { action, cost, time, risk };
+  };
+
+  // The plan's capital, read off the steps themselves: every "$N of capital" the steps
+  // name, so the total is the plan's own numbers and the compare view can reuse it.
+  const capitalParts = (steps) => (steps || []).flatMap((s) => [...s.matchAll(/\$([\d,]+) of capital/g)].map((m) => Number(m[1].replace(/,/g, ''))));
+  const capitalTotal = (steps) => capitalParts(steps).reduce((a, n) => a + n, 0);
+
+  // The plan's rollup: the total capital across its positions and the hold it asks for.
+  const planRollup = (steps) => {
+    const parts = capitalParts(steps);
+    const total = parts.reduce((a, n) => a + n, 0);
+    if (total <= 0) return null;
+    const holdMatch = (steps || []).join(' ').match(/at least (\d+) days/);
+    return 'Plan total: $' + total.toLocaleString('en-US') + ' of capital across ' + parts.length + ' position' + (parts.length === 1 ? '' : 's') + (holdMatch ? ' · hold at least ' + holdMatch[1] + ' days' : '') + '.';
   };
 
   // The farm plan is the one main.ts wrote to board.json for this row (row.farm_steps), so
@@ -151,6 +178,86 @@
     return h('p', { class: 'strip' },
       h('span', { class: 'strip-formula num', text: 'implied = TVL x ' + m.base_multiple + ' x (1 + growth x ' + m.growth_weight + ') x maturity' }),
       h('span', { text: 'Change the constants in the model sandbox below and the board re-ranks live.' })
+    );
+  };
+
+  // Top signals: the three readings the board's own figures give at a glance — the
+  // fastest-growing protocol among the top fifty, the youngest protocol with no token,
+  // and the largest TVL on the board. Each opens its protocol's detail view.
+  const signalsStrip = () => {
+    const top50 = DATA.rows.slice(0, 50);
+    const grown = top50.filter((r) => r.change_7d !== null).sort((a, b) => b.change_7d - a.change_7d)[0];
+    const youngest = DATA.rows.filter((r) => r.age_days !== null).sort((a, b) => a.age_days - b.age_days)[0];
+    const biggest = DATA.rows.slice().sort((a, b) => b.tvl_usd - a.tvl_usd)[0];
+    const signal = (label, row, detail) => h('button', { type: 'button', class: 'signal', onclick: () => openDetail(row.slug) },
+      h('span', { class: 'signal-label', text: label }),
+      h('b', { text: row.name }),
+      h('span', { class: 'num', text: detail })
+    );
+    return h('section', { class: 'signals', 'aria-label': 'Top signals' },
+      h('span', { class: 'signals-title', text: 'Top signals' }),
+      grown ? signal('Fastest growing · 7d', grown, fmtPct(grown.change_7d)) : null,
+      youngest ? signal('Youngest · no token', youngest, fmtAge(youngest.age_days)) : null,
+      biggest ? signal('Largest TVL', biggest, fmtUsd(biggest.tvl_usd)) : null
+    );
+  };
+
+  // Pins: a row pinned from the table or the detail view stays in this strip, and the
+  // compare dialog sets the pinned rows side by side on the same figures. Four pins at
+  // most, so the comparison stays readable.
+  const MAX_PINS = 4;
+  const togglePin = (slug) => {
+    const at = view.pins.indexOf(slug);
+    if (at >= 0) view.pins.splice(at, 1);
+    else if (view.pins.length < MAX_PINS) view.pins.push(slug);
+    render();
+    if (view.selected) openDetail(view.selected);
+  };
+  const pinnedRows = () => view.pins.map((s) => DATA.rows.filter((r) => r.slug === s)[0]).filter(Boolean);
+
+  const compareDialog = h('dialog', { class: 'compare', id: 'compare', 'aria-labelledby': 'compare-title' });
+  const openCompare = () => {
+    const rows = pinnedRows();
+    if (rows.length < 2) return;
+    compareDialog.textContent = '';
+    compareDialog.appendChild(h('div', { class: 'detail-head' },
+      h('div', null,
+        h('span', { class: 'brand-name', text: rows.length + ' pinned protocols, side by side' }),
+        h('h2', { id: 'compare-title', text: 'Compare pinned rows' })
+      ),
+      h('button', { class: 'close', type: 'button', 'aria-label': 'Close comparison', text: 'Close', onclick: () => compareDialog.close() })
+    ));
+    const fact = (label, fn) => h('tr', null, h('th', { scope: 'row', text: label }), rows.map((r) => h('td', { class: 'num', text: fn(r) })));
+    compareDialog.appendChild(h('div', { class: 'table-wrap' },
+      h('table', { class: 'compare-table' },
+        h('thead', null, h('tr', null, h('th', { scope: 'col', text: '' }), rows.map((r) => h('th', { scope: 'col', text: '#' + r.rank + ' ' + r.name })))),
+        h('tbody', null,
+          fact('Implied value', (r) => fmtUsd(r.implied_value_usd)),
+          fact('TVL', (r) => fmtUsd(r.tvl_usd)),
+          fact('Seven-day growth', (r) => fmtPct(r.change_7d)),
+          fact('Age with no token', (r) => fmtAge(r.age_days)),
+          fact('Category', (r) => r.category || 'Other'),
+          fact('Chains', (r) => (r.chains || []).join(', ') || '—'),
+          fact('Farm capital', (r) => { const t = capitalTotal(r.farm_steps); return t > 0 ? '$' + t.toLocaleString('en-US') : '—'; })
+        )
+      )
+    ));
+    compareDialog.appendChild(h('p', { class: 'sub', text: 'Same model, same snapshot: the figures above are the board rows themselves, so the comparison is the ranking, not a second opinion.' }));
+    if (typeof compareDialog.showModal === 'function') { if (!compareDialog.open) compareDialog.showModal(); }
+    else compareDialog.setAttribute('open', '');
+  };
+
+  const pinnedStrip = () => {
+    const rows = pinnedRows();
+    return h('section', { class: 'pinned', 'aria-label': 'Pinned for compare' },
+      h('span', { class: 'pinned-title', text: 'Pinned for compare' }),
+      rows.length === 0
+        ? h('span', { class: 'sub', text: 'None yet — pin a row (☆) to compare protocols side by side, up to four.' })
+        : h('span', { class: 'pinned-chips' }, rows.map((r) => h('span', { class: 'chip' },
+            h('button', { type: 'button', text: '#' + r.rank + ' ' + r.name, onclick: () => openDetail(r.slug) }),
+            h('button', { type: 'button', class: 'chip-x', 'aria-label': 'Unpin ' + r.name, text: '×', onclick: () => togglePin(r.slug) })
+          ))),
+      rows.length >= 2 ? h('button', { class: 'button primary', type: 'button', text: 'Compare ' + rows.length, onclick: openCompare }) : null
     );
   };
 
@@ -287,6 +394,7 @@
     list.forEach((r, i) => {
       const growth = r.change_7d === null ? 'n/a' : fmtPct(r.change_7d);
       const growthClass = r.change_7d === null ? '' : r.change_7d >= 0 ? 'pos' : 'neg';
+      const pinned = view.pins.indexOf(r.slug) >= 0;
       const tr = h('tr', {
         'data-selected': view.selected === r.slug ? 'true' : 'false',
         tabindex: '0',
@@ -305,7 +413,12 @@
           h('div', { class: 'bar', 'aria-hidden': 'true' }, h('i', { style: 'width:' + Math.max(3, Math.round((displayValue(r) / max) * 100)) + '%' })),
           h('span', { class: 'num', text: fmtUsd(displayValue(r)) })
         )),
-        h('td', null, h('span', { class: 'status', text: 'no token' }))
+        h('td', null, h('span', { class: 'status', text: 'no token' })),
+        h('td', null, h('button', {
+          type: 'button', class: 'pin-btn', 'aria-pressed': pinned ? 'true' : 'false',
+          'aria-label': (pinned ? 'Unpin ' : 'Pin ') + r.name + ' for compare', text: pinned ? '★' : '☆',
+          onclick: (e) => { e.stopPropagation(); togglePin(r.slug); }
+        }))
       );
       tbody.appendChild(tr);
     });
@@ -320,7 +433,8 @@
             sortHeader('growth', '7d'),
             sortHeader('age', 'Age'),
             sortHeader('implied', 'Implied value'),
-            h('th', { scope: 'col', text: 'Token' })
+            h('th', { scope: 'col', text: 'Token' }),
+            h('th', { scope: 'col', text: 'Pin' })
           )),
           tbody
         )
@@ -329,7 +443,7 @@
     if (!sm) return panel;
     return h('div', null,
       h('p', { class: 'banner' },
-        h('span', { text: 'Sandbox re-ranking: base ' + sm.base_multiple.toFixed(2) + ' · growth weight ' + sm.growth_weight.toFixed(2) + ' · maturity floor ' + sm.maturity_floor.toFixed(2) + '. These ranks and values are the sandbox model, not the board. ' }),
+        h('span', { text: 'Sandbox re-ranking: base ' + sm.base_multiple.toFixed(2) + ' · growth weight ' + sm.growth_weight.toFixed(2) + ' · maturity floor ' + sm.maturity_floor.toFixed(2) + '. ' + sandboxResultText() + ' These ranks and values are the sandbox model, not the board. ' }),
         h('button', { class: 'button', type: 'button', text: 'Reset', onclick: () => { view.sandbox = null; render(); } })
       ),
       panel
@@ -436,54 +550,101 @@
   const dialog = h('dialog', { class: 'detail', id: 'detail', 'aria-labelledby': 'detail-title' });
   dialog.addEventListener('close', () => { view.selected = null; writeHash(); });
 
+  // The comparables band for one row: what the row would be worth at the p25, median
+  // and p75 multiples of the live-token comparables, holding its growth and maturity
+  // fixed, so the reader sees how much of the value is the calibration.
+  const comparablesBand = (row) => {
+    const c = DATA.comparables;
+    const at = (mult) => Math.max(1, Math.round(row.tvl_usd * mult * row.growth_multiplier * row.maturity_multiplier));
+    return h('div', { class: 'band' },
+      h('div', null, h('span', { text: 'At the p25 multiple (' + c.p25_ratio + ')' }), h('b', { class: 'num', text: fmtUsd(at(c.p25_ratio)) })),
+      h('div', { class: 'band-mid' }, h('span', { text: 'At the median multiple (' + c.median_ratio + ') — this row' }), h('b', { class: 'num', text: fmtUsd(at(c.median_ratio)) })),
+      h('div', null, h('span', { text: 'At the p75 multiple (' + c.p75_ratio + ')' }), h('b', { class: 'num', text: fmtUsd(at(c.p75_ratio)) }))
+    );
+  };
+
+  // One tab of the detail drawer: Overview (the figures and the plan in short), Model
+  // (the full equation and the comparables band) or Farm plan (the steps, each with its
+  // cost, time and risk). The equation line above the tabs stays visible on every tab.
+  const detailTabContent = (row) => {
+    const steps = row.farm_steps || [];
+    if (view.detailTab === 'model') {
+      return h('div', null,
+        h('section', { class: 'detail-section' },
+          h('h3', { text: 'Implied value' }),
+          h('div', { class: 'equation' },
+            h('div', null, h('span', { text: 'TVL' }), h('b', { class: 'num', text: fmtUsd(row.tvl_usd) })),
+            h('div', null, h('span', { text: 'Seven-day growth' }), h('b', { class: 'num', text: fmtPct(row.change_7d) })),
+            h('div', null, h('span', { text: 'Age with no token' }), h('b', { class: 'num', text: fmtAge(row.age_days) })),
+            h('div', null, h('span', { text: 'Growth multiplier' }), h('b', { class: 'num', text: String(row.growth_multiplier) })),
+            h('div', null, h('span', { text: 'Maturity multiplier' }), h('b', { class: 'num', text: String(row.maturity_multiplier) })),
+            h('div', null, h('span', { text: 'Implied value' }), h('b', { class: 'num', text: fmtUsd(row.implied_value_usd) }))
+          ),
+          h('p', { class: 'sub', text: 'Model ' + DATA.model_version + ': the same function scores every protocol. The page recomputes this row as ' + fmtUsd(recompute(row, DATA.model)) + (recompute(row, DATA.model) === row.implied_value_usd ? ', the same number board.json carries.' : ', which differs from the board: the data would be stale.') + ' This is an estimate, not a price.' })
+        ),
+        h('section', { class: 'detail-section' },
+          h('h3', { text: 'Comparables band' }),
+          h('p', { class: 'sub', text: 'The base multiple ' + DATA.model.base_multiple + ' is the median market-cap / TVL ratio of the ' + DATA.comparables.n + ' live-token protocols in this snapshot (p25 ' + DATA.comparables.p25_ratio + ', p75 ' + DATA.comparables.p75_ratio + '). The band below holds this row\u2019s growth and maturity fixed and moves only the multiple, so the reader sees how much of the value is the calibration and how much is the protocol.' }),
+          comparablesBand(row)
+        )
+      );
+    }
+    if (view.detailTab === 'farm') {
+      const rollup = planRollup(steps);
+      return h('section', { class: 'detail-section' },
+        h('h3', { text: 'Farm plan' }),
+        rollup ? h('p', { class: 'rollup', text: rollup }) : null,
+        h('ol', { class: 'steps' }, steps.map((s) => {
+          const p = parseStep(s);
+          return h('li', null,
+            h('b', { text: p.action }),
+            h('span', { class: 'cost', text: 'Cost: ' + p.cost + '. Time: ' + p.time + '.' }),
+            p.risk ? h('span', { class: 'risk', text: 'Risk: ' + p.risk + '.' }) : null
+          );
+        }))
+      );
+    }
+    const rollup = planRollup(steps);
+    return h('div', null,
+      h('section', { class: 'detail-section' },
+        h('h3', { text: 'At a glance' }),
+        h('div', { class: 'equation' },
+          h('div', null, h('span', { text: 'TVL' }), h('b', { class: 'num', text: fmtUsd(row.tvl_usd) })),
+          h('div', null, h('span', { text: 'Seven-day growth' }), h('b', { class: 'num', text: fmtPct(row.change_7d) })),
+          h('div', null, h('span', { text: 'Age with no token' }), h('b', { class: 'num', text: fmtAge(row.age_days) })),
+          h('div', null, h('span', { text: 'Implied value' }), h('b', { class: 'num', text: fmtUsd(row.implied_value_usd) }))
+        ),
+        h('p', { class: 'sub', text: 'Rank ' + row.rank + ' of ' + DATA.board_size + ' pre-token rows. The Model tab shows the full equation and the comparables band; the Farm plan tab shows the eight steps, each with its cost, time and risk.' })
+      ),
+      rollup ? h('section', { class: 'detail-section' }, h('h3', { text: 'Farm plan, in short' }), h('p', { class: 'rollup', text: rollup })) : null
+    );
+  };
+
   const openDetail = (slug) => {
     const row = DATA.rows.filter((r) => r.slug === slug)[0];
     if (!row) return;
     view.selected = slug;
     writeHash();
     dialog.textContent = '';
-    const steps = row.farm_steps || [];
+    const pinned = view.pins.indexOf(row.slug) >= 0;
     dialog.appendChild(h('div', { class: 'detail-head' },
       h('div', null,
         h('span', { class: 'brand-name', text: 'Rank ' + row.rank + ' of ' + DATA.board_size }),
         h('h2', { id: 'detail-title', text: row.name }),
         h('p', { class: 'sub', text: (row.category || 'Other') + ' on ' + (row.chains && row.chains.length ? row.chains.join(', ') : 'an unnamed chain') })
       ),
-      h('button', { class: 'close', type: 'button', 'aria-label': 'Close details', text: 'Close', onclick: () => dialog.close() })
+      h('div', { class: 'detail-actions' },
+        h('button', { class: 'pin-btn big', type: 'button', 'aria-pressed': pinned ? 'true' : 'false', text: pinned ? '★ Pinned' : '☆ Pin', onclick: () => togglePin(row.slug) }),
+        h('button', { class: 'close', type: 'button', 'aria-label': 'Close details', text: 'Close', onclick: () => dialog.close() })
+      )
     ));
+    dialog.appendChild(h('p', { class: 'equation-line num', text: 'TVL ' + fmtUsd(row.tvl_usd) + ' × ' + DATA.model.base_multiple + ' × ' + row.growth_multiplier + ' × ' + row.maturity_multiplier + ' = ' + fmtUsd(row.implied_value_usd) }));
     if (isWrappedProduct(row)) {
       dialog.appendChild(h('p', { class: 'note', text: "Wrapped, staked or bridged product: the underlying token already trades, so this row ranks the product's scale, not a new token launch." }));
     }
-    dialog.appendChild(h('section', { class: 'detail-section' },
-      h('h3', { text: 'Implied value' }),
-      h('div', { class: 'equation' },
-        h('div', null, h('span', { text: 'TVL' }), h('b', { class: 'num', text: fmtUsd(row.tvl_usd) })),
-        h('div', null, h('span', { text: 'Seven-day growth' }), h('b', { class: 'num', text: fmtPct(row.change_7d) })),
-        h('div', null, h('span', { text: 'Age with no token' }), h('b', { class: 'num', text: fmtAge(row.age_days) })),
-        h('div', null, h('span', { text: 'Growth multiplier' }), h('b', { class: 'num', text: String(row.growth_multiplier) })),
-        h('div', null, h('span', { text: 'Maturity multiplier' }), h('b', { class: 'num', text: String(row.maturity_multiplier) })),
-        h('div', null, h('span', { text: 'Implied value' }), h('b', { class: 'num', text: fmtUsd(row.implied_value_usd) }))
-      ),
-      h('p', { class: 'sub', text: 'Model ' + DATA.model_version + ': the same function scores every protocol. The page recomputes this row as ' + fmtUsd(recompute(row, DATA.model)) + (recompute(row, DATA.model) === row.implied_value_usd ? ', the same number board.json carries.' : ', which differs from the board: the data would be stale.') + ' This is an estimate, not a price.' })
-    ));
-    // The plan's rollup, read off the steps themselves: every "$N of capital" the steps
-    // name, and the hold the plan asks for, so the total is the plan's own numbers.
-    const capitalAmounts = steps.flatMap((s) => [...s.matchAll(/\$([\d,]+) of capital/g)].map((m) => Number(m[1].replace(/,/g, ''))));
-    const capitalTotal = capitalAmounts.reduce((a, n) => a + n, 0);
-    const holdMatch = steps.join(' ').match(/at least (\d+) days/);
-    const rollup = capitalTotal > 0
-      ? 'Plan total: $' + capitalTotal.toLocaleString('en-US') + ' of capital across ' + capitalAmounts.length + ' position' + (capitalAmounts.length === 1 ? '' : 's') + (holdMatch ? ' · hold at least ' + holdMatch[1] + ' days' : '') + '.'
-      : null;
-    dialog.appendChild(h('section', { class: 'detail-section' },
-      h('h3', { text: 'Farm plan' }),
-      rollup ? h('p', { class: 'rollup', text: rollup }) : null,
-      h('ol', { class: 'steps' }, steps.map((s) => {
-        const at = s.indexOf(' Cost: ');
-        const action = at >= 0 ? s.slice(0, at) : s;
-        const tail = at >= 0 ? s.slice(at + 1) : '';
-        return h('li', null, h('b', { text: action }), h('span', { class: 'cost', text: tail }));
-      }))
-    ));
+    const tabBtn = (key, label) => h('button', { type: 'button', class: 'detail-tab', role: 'tab', 'aria-selected': view.detailTab === key ? 'true' : 'false', text: label, onclick: () => { view.detailTab = key; openDetail(row.slug); } });
+    dialog.appendChild(h('div', { class: 'detail-tabs', role: 'tablist' }, tabBtn('overview', 'Overview'), tabBtn('model', 'Model'), tabBtn('farm', 'Farm plan')));
+    dialog.appendChild(detailTabContent(row));
     if (typeof dialog.showModal === 'function') {
       if (!dialog.open) dialog.showModal();
     } else {
@@ -497,7 +658,9 @@
     shell.appendChild(header());
     shell.appendChild(lede());
     if (view.tab === 'pre-token') shell.appendChild(formulaStrip());
+    if (view.tab === 'pre-token') shell.appendChild(signalsStrip());
     shell.appendChild(controls());
+    if (view.tab === 'pre-token') shell.appendChild(pinnedStrip());
     if (view.tab === 'pre-token' && !view.q && view.category === 'all' && view.chain === 'all' && !view.watchlistOnly) shell.appendChild(spotlight());
     shell.appendChild(h('div', { id: 'board-panel' }, view.tab === 'pre-token' ? boardTable() : liveTable()));
     if (view.tab === 'pre-token') shell.appendChild(categoryBreakdown());
@@ -506,6 +669,7 @@
     mount.appendChild(shell);
     mount.setAttribute('aria-busy', 'false');
     if (!dialog.isConnected) mount.appendChild(dialog);
+    if (!compareDialog.isConnected) mount.appendChild(compareDialog);
     if (view.selected) openDetail(view.selected);
   };
 
