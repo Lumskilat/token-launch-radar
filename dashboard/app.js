@@ -181,10 +181,11 @@
     const pinned = pinnedRows();
     const rows = pinned.length ? pinned : DATA.rows.slice(0, 3);
     const total = rows.reduce((a, r) => a + capitalTotal(r.farm_steps), 0);
+    const hold = Math.max(...rows.map((r) => { const m = (r.farm_steps || []).join(' ').match(/at least (\d+) days/); return m ? +m[1] : 0; }));
     return h('div', null,
       h('section', { class: 'panel cats' },
         h('div', { class: 'cats-head' }, h('h2', { text: 'Build your farm plan' }), h('p', { class: 'sub', text: pinned.length ? 'Your pinned protocols, one plan.' : 'No pins yet — the top three. Pin rows on the board to build your own.' })),
-        h('p', { class: 'rollup', text: 'Combined capital: $' + total.toLocaleString('en-US') + ' across ' + rows.length + ' protocols.' }),
+        h('p', { class: 'rollup', text: 'Combined capital: $' + total.toLocaleString('en-US') + ' across ' + rows.length + ' protocol' + (rows.length === 1 ? '' : 's') + (hold ? ' · hold every position until ' + holdUntil(hold) : '') + '.' }),
         h('ol', { class: 'steps' }, rows.flatMap((r) => (r.farm_steps || []).map((s) => {
           const p = parseStep(s);
           return h('li', null,
