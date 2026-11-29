@@ -193,8 +193,8 @@
   };
   const TIERS = [[1e9, '$1B and up'], [5e8, '$500M-$1B'], [1e8, '$100M-$500M'], [5e7, '$50M-$100M'], [0, 'Under $50M']];
   const TIER = ['#0b6e5d', '#2e6f8e', '#5b5fa6', '#a86f0e', '#b23b2e'];
-  const tierIdx = (r) => TIERS.findIndex(([m]) => displayValue(r) >= m);
-  const tierColor = (r) => TIER[tierIdx(r)];
+  const tierIdx = (v) => TIERS.findIndex(([m]) => v >= m);
+  const tierColor = (r) => TIER[tierIdx(displayValue(r))];
   const ladderView = () => {
     let top = Infinity;
     const tiers = TIERS.map(([min, label]) => {
@@ -508,7 +508,7 @@
           h('span', { class: 'cat-name', text: s.category }),
           h('span', { class: 'cat-count num', text: s.count + ' protocol' + (s.count === 1 ? '' : 's') }),
           h('span', { class: 'cat-bar', 'aria-hidden': 'true' }, h('i', { style: 'width:' + Math.max(3, Math.round((s.median / maxMedian) * 100)) + '%' })),
-          h('span', { class: 'cat-median num', text: 'median ' + fmtUsd(s.median) })
+          h('span', { class: 'cat-median num', style: 'color:' + TIER[tierIdx(s.median)], text: 'median ' + fmtUsd(s.median) })
         )
       )))
     );
@@ -775,7 +775,7 @@
   const openDetail = (slug) => {
     const row = DATA.rows.filter((r) => r.slug === slug)[0];
     if (!row) return;
-    const ti = tierIdx(row);
+    const ti = tierIdx(displayValue(row));
     view.selected = slug;
     refreshBoard();
     writeHash();
