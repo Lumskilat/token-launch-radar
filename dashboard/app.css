@@ -83,7 +83,7 @@ th button{display:inline-flex;align-items:center;gap:var(--step-1);border:0;back
 th button:hover{color:var(--ink);}
 .sa{color:var(--accent);}
 tbody tr{cursor:pointer;}
-tbody tr:hover{background:var(--surface);}
+tbody tr:hover{background:color-mix(in srgb,var(--accent) 4%,var(--surface));}
 tbody tr[data-selected="true"]{background:color-mix(in srgb,var(--accent) 8%,var(--surface));}
 .num{font-family:var(--font-num);font-variant-numeric:tabular-nums;white-space:nowrap;}
 .name{display:grid;gap:2px;}
