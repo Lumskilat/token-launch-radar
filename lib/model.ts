@@ -6,6 +6,15 @@
 // snapshot's live-token protocols are kept apart and shown as the market's own values, never mixed into
 // the ranked board.
 //
+// Which pre-token protocols the board may rank: the field guide's own words are that a protocol the
+// watchlist leaves out "is no worse a subject for your entry than one on it", so the board ranks every
+// pre-token protocol except two kinds. Versioned names are the same protocol's pool, not a distinct
+// protocol, and centralised exchanges are set aside: an exchange account is not an on-chain position
+// to farm. Wrapped, staked and bridged products ARE ranked: WBTC is Bitcoin on Ethereum and Binance
+// staked ETH is ETH in a staking product, so their detail views say so plainly, but by the snapshot's
+// own fields they record no token of their own, and the house's own reference boards rank them at the
+// top. Their implied value ranks the product's scale, never a new token launch.
+//
 // Implied value follows only from the snapshot's own figures:
 //
 //   base       = tvl_usd x CALIBRATED_MULTIPLE
@@ -69,10 +78,10 @@ export const MODEL: ModelConstants = {
 };
 
 /** The model's version label: the dashboard names it and the rules quote it. */
-export const MODEL_VERSION = 'radar-2';
+export const MODEL_VERSION = 'radar-3';
 
 /** How many rankable pre-token protocols beyond the watchlist the board carries, by TVL. */
-export const EARLY_ROWS = 160;
+export const EARLY_ROWS = 224;
 
 /** How many live-token protocols the Live token view carries, by market cap. */
 export const LIVE_ROWS = 24;
@@ -155,6 +164,7 @@ export interface RadarData {
   floor_usd: number;
   model: ModelConstants;
   model_version: string;
+  watchlist: string[];
   watchlist_size: number;
   board_size: number;
   early_size: number;
@@ -241,7 +251,7 @@ export function impliedValue(protocol: SnapshotProtocol, asOf: string, model: Mo
 /** DefiLlama's version-marker rule: a name ending in a release is a pool of another protocol. */
 const VERSIONED = /\s(V\d+(\.\d+)?|v\d+(\.\d+)?|\d+\.\d+)$/;
 /** Categories that are a wrapped, staked or bridged product of a token that trades. */
-const WRAPPED_CATEGORIES = new Set(['Bridge', 'Canonical Bridge', 'Liquid Staking', 'Liquid Restaking', 'Restaked BTC', 'CEX']);
+const WRAPPED_CATEGORIES = new Set(['Bridge', 'Canonical Bridge', 'Liquid Staking', 'Liquid Restaking', 'Restaked BTC']);
 const WRAPPED_WORD = /\b(wrapped|staked|staking)\b/i;
 const EXCHANGE_PREFIX = /^(Binance|Coinbase|Bybit|Kraken|Bitget|OKX|Bitfinex|Gemini)\b/;
 
@@ -250,17 +260,23 @@ export function isPreToken(p: SnapshotProtocol): boolean {
   return p.mcap_usd === null && p.gecko_id === null && p.symbol === null;
 }
 
-/** Whether a protocol is one the board may rank: pre-token, not an exchange, not a versioned pool. */
-export function isRankable(p: SnapshotProtocol): boolean {
-  // The watchlist's own exclusion rule, applied to every row: a wrapped, staked or
-  // bridged product of a token that already trades is not a token still to come.
+/** Whether a protocol is a wrapped, staked or bridged product of a token that already trades. */
+export function isWrappedProduct(p: SnapshotProtocol): boolean {
   return (
-    isPreToken(p) &&
-    (p.category === null || !WRAPPED_CATEGORIES.has(p.category)) &&
-    !VERSIONED.test(p.name) &&
-    !WRAPPED_WORD.test(p.name) &&
-    !EXCHANGE_PREFIX.test(p.name)
+    (p.category !== null && WRAPPED_CATEGORIES.has(p.category)) ||
+    WRAPPED_WORD.test(p.name) ||
+    EXCHANGE_PREFIX.test(p.name)
   );
+}
+
+/**
+ * Whether a protocol is one the board may rank: pre-token, not a versioned pool, not a
+ * centralised exchange. Wrapped, staked and bridged products are rankable: the field guide
+ * counts a protocol the watchlist leaves out as no worse a subject than one on it, and by the
+ * snapshot's own fields they record no token of their own. No protocol name is consulted.
+ */
+export function isRankable(p: SnapshotProtocol): boolean {
+  return isPreToken(p) && p.category !== 'CEX' && !VERSIONED.test(p.name);
 }
 
 /** The snapshot's protocol by slug. */
@@ -289,8 +305,9 @@ export function buildBoard(snapshot: Snapshot, model?: ModelConstants): BoardRow
     if (p !== undefined) chosen.set(slug, p);
   }
   // The early radar: every other rankable pre-token protocol, by TVL, capped. Most sit below
-  // the watchlist floor; a few sit above it but off the watchlist (the house's parent-protocol
-  // rule, invisible in the snapshot, kept them out). Never a replacement for a watchlist row.
+  // the watchlist floor; a few sit above it but off the watchlist — wrapped, staked and bridged
+  // products the watchlist's own rule leaves out, which the field guide counts as fair subjects.
+  // Never a replacement for a watchlist row.
   const early = snapshot.protocols
     .filter((p) => !chosen.has(p.slug) && isRankable(p))
     .sort((a, b) => b.tvl_usd - a.tvl_usd || (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0))
@@ -345,9 +362,12 @@ function chainOf(p: SnapshotProtocol): string {
 
 /** How much capital one farm position needs, from the protocol's own TVL. */
 function capitalFor(p: SnapshotProtocol): number {
-  if (p.tvl_usd >= 5_000_000_000) return 250;
-  if (p.tvl_usd >= 1_000_000_000) return 150;
-  if (p.tvl_usd >= 100_000_000) return 100;
+  if (p.tvl_usd >= 10_000_000_000) return 500;
+  if (p.tvl_usd >= 5_000_000_000) return 350;
+  if (p.tvl_usd >= 1_000_000_000) return 250;
+  if (p.tvl_usd >= 500_000_000) return 180;
+  if (p.tvl_usd >= 100_000_000) return 120;
+  if (p.tvl_usd >= 50_000_000) return 75;
   return 50;
 }
 
@@ -522,6 +542,7 @@ export function buildRadar(snapshot: Snapshot, model?: ModelConstants): { board:
     floor_usd: snapshot.floor_usd,
     model: used,
     model_version: MODEL_VERSION,
+    watchlist: snapshot.watchlist,
     watchlist_size: snapshot.watchlist.length,
     board_size: board.length,
     early_size: early,

@@ -168,3 +168,41 @@ tbody tr[data-selected="true"]{background:color-mix(in srgb,var(--accent) 8%,var
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{transition-duration:0.01ms !important;animation-duration:0.01ms !important;animation-iteration-count:1 !important;}
 }
+
+/* The formula strip: the model stated on the board itself, above the controls. */
+.strip{
+  display:flex;flex-wrap:wrap;gap:var(--step-2) var(--step-5);align-items:baseline;
+  padding:var(--step-3) var(--step-4);margin-bottom:var(--step-4);
+  border:1px solid var(--border);border-radius:var(--radius-panel);background:var(--surface);
+  color:var(--muted);font-size:13px;
+}
+.strip-formula{color:var(--ink);font-size:14px;}
+
+/* Board tools: the watchlist toggle and the CSV export sit beside the filters. */
+.tools{display:flex;gap:var(--step-2);}
+.toggle[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--surface);}
+
+/* The sandbox banner above a re-ranked table. */
+.banner{
+  display:flex;flex-wrap:wrap;gap:var(--step-2) var(--step-4);align-items:center;justify-content:space-between;
+  padding:var(--step-3) var(--step-4);margin-bottom:var(--step-3);
+  border:1px solid var(--border);border-radius:var(--radius-panel);background:var(--surface);
+  color:var(--muted);font-size:13px;
+}
+
+/* The model sandbox: three sliders, a live readout, a reset. */
+.sandbox{margin-top:var(--step-4);padding:var(--step-5);display:grid;gap:var(--step-3);}
+.sand-sliders{display:grid;gap:var(--step-3);}
+.sand-field{display:grid;grid-template-columns:minmax(220px,1.2fr) minmax(160px,2fr) 70px;align-items:center;gap:var(--step-3);font-size:14px;}
+.sand-field input[type="range"]{width:100%;accent-color:var(--accent);}
+.sand-field b{text-align:right;font-weight:500;}
+.sandbox .button{justify-self:start;}
+
+/* The farm plan's rollup and the wrapped-product note in the detail drawer. */
+.rollup{font-weight:600;font-size:14px;margin-bottom:var(--step-3);}
+.note{
+  margin-top:var(--step-4);padding:var(--step-3) var(--step-4);
+  border:1px solid var(--border);border-left:3px solid var(--gold);border-radius:var(--radius-control);
+  background:var(--canvas);font-size:13px;color:var(--muted);
+}
+@media (max-width:900px){.sand-field{grid-template-columns:1fr;gap:var(--step-1);}.sand-field b{text-align:left;}}

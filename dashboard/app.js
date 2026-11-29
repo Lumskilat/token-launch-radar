@@ -6,7 +6,7 @@
   const DATA = window.RADAR;
   if (!DATA) return;
   const mount = document.getElementById('board');
-  const view = { q: '', category: 'all', chain: 'all', tab: 'pre-token', sort: 'implied', dir: -1, selected: null };
+  const view = { q: '', category: 'all', chain: 'all', tab: 'pre-token', sort: 'implied', dir: -1, selected: null, watchlistOnly: false, sandbox: null };
 
   const usdFmt = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
   const fmtUsd = (n) => {
@@ -84,13 +84,27 @@
 
   const visibleRows = () => {
     const q = view.q.trim().toLowerCase();
+    const watchlist = new Set(DATA.watchlist || []);
     return DATA.rows.filter((r) => {
+      if (view.watchlistOnly && !watchlist.has(r.slug)) return false;
       if (view.category !== 'all' && r.category !== view.category) return false;
       if (view.chain !== 'all' && !(r.chains || []).includes(view.chain)) return false;
       if (!q) return true;
       const hay = [r.name, r.slug, r.category, (r.chains || []).join(' ')].join(' ').toLowerCase();
       return hay.indexOf(q) >= 0;
     });
+  };
+  // The sandbox model: the dashboard's own constants, or the reader's, when the reader
+  // moves a slider. The maturity range follows the floor so a fully mature protocol is
+  // always worth 1.0, whatever floor the reader picks.
+  const sandboxModel = () => {
+    if (!view.sandbox) return null;
+    const m = DATA.model;
+    return { ...m, base_multiple: view.sandbox.base, growth_weight: view.sandbox.growth, maturity_floor: view.sandbox.floor, maturity_range: 1 - view.sandbox.floor };
+  };
+  const displayValue = (row) => {
+    const sm = sandboxModel();
+    return sm ? recompute(row, sm) : row.implied_value_usd;
   };
   const sortedRows = (list) => {
     const key = view.sort;
@@ -100,7 +114,7 @@
       else if (key === 'tvl') { av = a.tvl_usd; bv = b.tvl_usd; }
       else if (key === 'growth') { av = a.change_7d === null ? -Infinity : a.change_7d; bv = b.change_7d === null ? -Infinity : b.change_7d; }
       else if (key === 'age') { av = a.age_days === null ? Infinity : a.age_days; bv = b.age_days === null ? Infinity : b.age_days; }
-      else { av = a.implied_value_usd; bv = b.implied_value_usd; }
+      else { av = displayValue(a); bv = displayValue(b); }
       if (av < bv) return -view.dir;
       if (av > bv) return view.dir;
       return a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0;
@@ -119,7 +133,7 @@
   const lede = () => h('section', { class: 'lede' },
     h('div', null,
       h('h1', { text: DATA.watchlist_size + ' watchlist protocols, ranked by implied value' }),
-      h('p', { text: 'The watchlist is the floor: every protocol with at least $' + Math.round(DATA.floor_usd / 1e6) + 'M of TVL and no token on record. The early radar adds ' + DATA.early_size + ' more rankable pre-token protocols, most of them below that floor. Implied value is a model, not a promise.' })
+      h('p', { text: 'The watchlist is the floor: every protocol with at least $' + Math.round(DATA.floor_usd / 1e6) + 'M of TVL and no token on record. The early radar adds ' + DATA.early_size + ' more rankable pre-token protocols by TVL, most of them below that floor — including the wrapped, staked and bridged products the watchlist leaves out. Centralised exchanges are set aside. Implied value is a model, not a promise.' })
     ),
     h('div', { class: 'facts' },
       h('div', { class: 'fact' }, h('span', { text: 'Watchlist covered' }), h('b', { text: DATA.watchlist_size + ' / ' + DATA.watchlist_size })),
@@ -130,6 +144,30 @@
       h('div', { class: 'fact' }, h('span', { text: 'Total implied value' }), h('b', { text: fmtUsd(DATA.rows.reduce((a, r) => a + r.implied_value_usd, 0)) }))
     )
   );
+
+  // The formula, stated on the board itself, with the calibrated constants filled in.
+  const formulaStrip = () => {
+    const m = DATA.model;
+    return h('p', { class: 'strip' },
+      h('span', { class: 'strip-formula num', text: 'implied = TVL x ' + m.base_multiple + ' x (1 + growth x ' + m.growth_weight + ') x maturity' }),
+      h('span', { text: 'Change the constants in the model sandbox below and the board re-ranks live.' })
+    );
+  };
+
+  const exportCsv = () => {
+    const list = sortedRows(visibleRows());
+    const esc = (v) => '"' + String(v === null || v === undefined ? '' : v).replace(/"/g, '""') + '"';
+    const lines = ['rank,protocol,category,chains,tvl_usd,change_7d,age_days,implied_value_usd'];
+    list.forEach((r) => lines.push([r.rank, esc(r.name), esc(r.category || ''), esc((r.chains || []).join(';')), r.tvl_usd, r.change_7d === null ? '' : r.change_7d, r.age_days === null ? '' : r.age_days, r.implied_value_usd].join(',')));
+    const blob = new Blob([lines.join('\n') + '\n'], { type: 'text/csv' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'token-radar-board.csv';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
 
   const controls = () => {
     const categories = [...new Set(DATA.rows.map((r) => r.category || 'Other'))].sort();
@@ -150,11 +188,14 @@
     chainSelect.addEventListener('change', () => { view.chain = chainSelect.value; writeHash(); render(); });
     const pre = h('button', { type: 'button', 'aria-pressed': view.tab === 'pre-token' ? 'true' : 'false', text: 'Pre-token', onclick: () => { view.tab = 'pre-token'; render(); } });
     const live = h('button', { type: 'button', 'aria-pressed': view.tab === 'live' ? 'true' : 'false', text: 'Live token', onclick: () => { view.tab = 'live'; render(); } });
+    const watchlistOnly = h('button', { type: 'button', class: 'button toggle', 'aria-pressed': view.watchlistOnly ? 'true' : 'false', text: 'Watchlist only', onclick: () => { view.watchlistOnly = !view.watchlistOnly; render(); } });
+    const csv = h('button', { type: 'button', class: 'button', text: 'Export CSV', onclick: exportCsv });
     return h('div', { class: 'controls' },
       h('div', { class: 'field' }, h('label', { for: 'q', text: 'Search' }), search),
       h('div', { class: 'field' }, h('label', { for: 'category', text: 'Category' }), select),
       h('div', { class: 'field' }, h('label', { for: 'chain', text: 'Chain' }), chainSelect),
       h('div', { class: 'field' }, h('span', { class: 'sub', text: 'Token status' }), h('div', { class: 'tabs' }, pre, live)),
+      h('div', { class: 'field' }, h('span', { class: 'sub', text: 'Board tools' }), h('div', { class: 'tools' }, watchlistOnly, csv)),
       h('span', { class: 'count', text: view.tab === 'pre-token' ? visibleRows().length + ' rows shown' : DATA.live.length + ' live-token protocols' })
     );
   };
@@ -232,6 +273,7 @@
   };
 
   const boardTable = () => {
+    const sm = sandboxModel();
     const list = sortedRows(visibleRows());
     if (list.length === 0) {
       return h('div', { class: 'panel' }, h('div', { class: 'empty' },
@@ -240,9 +282,9 @@
         h('button', { class: 'button primary', type: 'button', text: 'Clear filters', onclick: () => { view.q = ''; view.category = 'all'; view.chain = 'all'; writeHash(); render(); } })
       ));
     }
-    const max = list[0].implied_value_usd || 1;
+    const max = displayValue(list[0]) || 1;
     const tbody = h('tbody');
-    list.forEach((r) => {
+    list.forEach((r, i) => {
       const growth = r.change_7d === null ? 'n/a' : fmtPct(r.change_7d);
       const growthClass = r.change_7d === null ? '' : r.change_7d >= 0 ? 'pos' : 'neg';
       const tr = h('tr', {
@@ -251,7 +293,7 @@
         onclick: () => openDetail(r.slug),
         onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDetail(r.slug); } }
       },
-        h('td', { class: 'num', text: String(r.rank) }),
+        h('td', { class: 'num', text: String(sm ? i + 1 : r.rank) }),
         h('td', null, h('div', { class: 'name' },
           h('b', { text: r.name }),
           h('span', { class: 'sub', text: (r.category || 'Other') + ' on ' + (r.chains && r.chains.length ? r.chains.slice(0, 2).join(', ') : 'an unnamed chain') })
@@ -260,17 +302,17 @@
         h('td', { class: 'num ' + growthClass, text: growth }),
         h('td', { class: 'num', text: fmtAge(r.age_days) }),
         h('td', null, h('div', { class: 'implied' },
-          h('div', { class: 'bar', 'aria-hidden': 'true' }, h('i', { style: 'width:' + Math.max(3, Math.round((r.implied_value_usd / max) * 100)) + '%' })),
-          h('span', { class: 'num', text: fmtUsd(r.implied_value_usd) })
+          h('div', { class: 'bar', 'aria-hidden': 'true' }, h('i', { style: 'width:' + Math.max(3, Math.round((displayValue(r) / max) * 100)) + '%' })),
+          h('span', { class: 'num', text: fmtUsd(displayValue(r)) })
         )),
         h('td', null, h('span', { class: 'status', text: 'no token' }))
       );
       tbody.appendChild(tr);
     });
-    return h('div', { class: 'panel' },
+    const panel = h('div', { class: 'panel' },
       h('div', { class: 'table-wrap' },
         h('table', null,
-          h('caption', { class: 'sub', text: 'Pre-token protocols, strongest implied value first. Select a row for its model and farm plan.' }),
+          h('caption', { class: 'sub', text: sm ? 'Sandbox re-ranking: strongest sandbox value first. Select a row for its model and farm plan.' : 'Pre-token protocols, strongest implied value first. Select a row for its model and farm plan.' }),
           h('thead', null, h('tr', null,
             sortHeader('implied', 'Rank'),
             sortHeader('name', 'Protocol'),
@@ -283,6 +325,69 @@
           tbody
         )
       )
+    );
+    if (!sm) return panel;
+    return h('div', null,
+      h('p', { class: 'banner' },
+        h('span', { text: 'Sandbox re-ranking: base ' + sm.base_multiple.toFixed(2) + ' · growth weight ' + sm.growth_weight.toFixed(2) + ' · maturity floor ' + sm.maturity_floor.toFixed(2) + '. These ranks and values are the sandbox model, not the board. ' }),
+        h('button', { class: 'button', type: 'button', text: 'Reset', onclick: () => { view.sandbox = null; render(); } })
+      ),
+      panel
+    );
+  };
+
+  // What the reader's sandbox does to the board: how many rows move, and the new top three.
+  const sandboxResultText = () => {
+    const sm = sandboxModel();
+    if (!sm) return 'Move a slider to re-rank the board with your own constants. Until then the board keeps the calibrated model.';
+    const re = DATA.rows.map((r) => ({ slug: r.slug, name: r.name, v: recompute(r, sm) })).sort((a, b) => b.v - a.v || (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0));
+    const newRank = {};
+    re.forEach((x, i) => { newRank[x.slug] = i + 1; });
+    const moved = DATA.rows.filter((r) => newRank[r.slug] !== r.rank).length;
+    return moved + ' of ' + DATA.rows.length + ' rows change rank. New top three: ' + re.slice(0, 3).map((x) => x.name).join(', ') + '.';
+  };
+
+  // Rebuild only the board panel and the sandbox readout, so a slider keeps its focus
+  // while the reader drags it.
+  const refreshBoard = () => {
+    const panel = document.getElementById('board-panel');
+    if (panel) { panel.textContent = ''; panel.appendChild(boardTable()); }
+    const res = document.getElementById('sandbox-result');
+    if (res) res.textContent = sandboxResultText();
+  };
+
+  // The model sandbox: three sliders that re-run the implied-value model live. The table
+  // re-ranks on every move; the calibrated model is one reset away.
+  const sandboxSection = () => {
+    const m = DATA.model;
+    const s = view.sandbox || { base: m.base_multiple, growth: m.growth_weight, floor: m.maturity_floor };
+    const readSliders = () => {
+      const base = Number(document.getElementById('sand-base').value);
+      const growth = Number(document.getElementById('sand-growth').value);
+      const floor = Number(document.getElementById('sand-floor').value);
+      view.sandbox = { base, growth, floor };
+      document.getElementById('sand-base-val').textContent = base.toFixed(4);
+      document.getElementById('sand-growth-val').textContent = growth.toFixed(2);
+      document.getElementById('sand-floor-val').textContent = floor.toFixed(2);
+      refreshBoard();
+    };
+    const slider = (id, label, min, max, step, value, valId, digits) => h('label', { class: 'sand-field' },
+      h('span', { text: label }),
+      h('input', { type: 'range', id, min: String(min), max: String(max), step: String(step), value: String(value), 'aria-label': label, oninput: readSliders }),
+      h('b', { class: 'num', id: valId, text: value.toFixed(digits) })
+    );
+    return h('section', { class: 'panel sandbox', 'aria-label': 'Model sandbox' },
+      h('div', { class: 'cats-head' },
+        h('h2', { text: 'Model sandbox' }),
+        h('p', { class: 'sub', text: 'Re-run the implied-value model with your own constants. The board re-ranks live; the calibrated model is the default.' })
+      ),
+      h('div', { class: 'sand-sliders' },
+        slider('sand-base', 'Base multiple (median mcap / TVL)', 0.05, 0.6, 0.001, s.base, 'sand-base-val', 4),
+        slider('sand-growth', 'Growth weight', 0, 1, 0.05, s.growth, 'sand-growth-val', 2),
+        slider('sand-floor', 'Maturity floor', 0.3, 0.8, 0.05, s.floor, 'sand-floor-val', 2)
+      ),
+      h('p', { class: 'sub', id: 'sandbox-result', text: sandboxResultText() }),
+      h('button', { class: 'button', type: 'button', text: 'Reset to the calibrated model', onclick: () => { view.sandbox = null; render(); } })
     );
   };
 
@@ -318,9 +423,15 @@
         `implied = round( tvl_usd x ${m.base_multiple} x (1 + clamp(change_7d, ${m.growth_floor}, ${m.growth_cap}) / 100 x ${m.growth_weight}) x (${m.maturity_floor} + min(age_days, ${m.maturity_days}) / ${m.maturity_days} x ${m.maturity_range}) )`
       ),
       h('p', { class: 'sub', text: 'TVL and seven-day growth come from the snapshot. Age is the time since the protocol was first listed, the best record of how long it has run with no token; an unlisted age uses ' + m.unknown_age_days + ' days. The early radar is every other rankable pre-token protocol, by TVL, and the live-token protocols are set aside with their market caps shown.' }),
-      h('p', { class: 'sub', text: 'Calibration: the base multiple ' + m.base_multiple + ' is the median market-cap / TVL ratio of the ' + DATA.comparables.n + ' live-token protocols in this snapshot (p25 ' + DATA.comparables.p25_ratio + ', p75 ' + DATA.comparables.p75_ratio + '), recomputed on every run. It is a comparables estimate, not a price, and it is the same for every protocol: no name is special-cased.' })
+      h('p', { class: 'sub', text: 'Calibration: the base multiple ' + m.base_multiple + ' is the median market-cap / TVL ratio of the ' + DATA.comparables.n + ' live-token protocols in this snapshot (p25 ' + DATA.comparables.p25_ratio + ', p75 ' + DATA.comparables.p75_ratio + '), recomputed on every run. It is a comparables estimate, not a price, and it is the same for every protocol: no name is special-cased.' }),
+      h('p', { class: 'sub', text: 'Centralised exchanges are set aside: an exchange account is not an on-chain position to farm. Wrapped, staked and bridged products are ranked, and their detail view says the underlying token already trades.' })
     );
   };
+
+  // A wrapped, staked or bridged product of a token that already trades: the same rule
+  // the model uses, so the detail view and the board never disagree about it.
+  const WRAPPED_CATEGORIES = new Set(['Bridge', 'Canonical Bridge', 'Liquid Staking', 'Liquid Restaking', 'Restaked BTC']);
+  const isWrappedProduct = (row) => (row.category !== null && WRAPPED_CATEGORIES.has(row.category)) || /\b(wrapped|staked|staking)\b/i.test(row.name) || /^(Binance|Coinbase|Bybit|Kraken|Bitget|OKX|Bitfinex|Gemini)\b/.test(row.name);
 
   const dialog = h('dialog', { class: 'detail', id: 'detail', 'aria-labelledby': 'detail-title' });
   dialog.addEventListener('close', () => { view.selected = null; writeHash(); });
@@ -340,6 +451,9 @@
       ),
       h('button', { class: 'close', type: 'button', 'aria-label': 'Close details', text: 'Close', onclick: () => dialog.close() })
     ));
+    if (isWrappedProduct(row)) {
+      dialog.appendChild(h('p', { class: 'note', text: "Wrapped, staked or bridged product: the underlying token already trades, so this row ranks the product's scale, not a new token launch." }));
+    }
     dialog.appendChild(h('section', { class: 'detail-section' },
       h('h3', { text: 'Implied value' }),
       h('div', { class: 'equation' },
@@ -352,8 +466,17 @@
       ),
       h('p', { class: 'sub', text: 'Model ' + DATA.model_version + ': the same function scores every protocol. The page recomputes this row as ' + fmtUsd(recompute(row, DATA.model)) + (recompute(row, DATA.model) === row.implied_value_usd ? ', the same number board.json carries.' : ', which differs from the board: the data would be stale.') + ' This is an estimate, not a price.' })
     ));
+    // The plan's rollup, read off the steps themselves: every "$N of capital" the steps
+    // name, and the hold the plan asks for, so the total is the plan's own numbers.
+    const capitalAmounts = steps.flatMap((s) => [...s.matchAll(/\$([\d,]+) of capital/g)].map((m) => Number(m[1].replace(/,/g, ''))));
+    const capitalTotal = capitalAmounts.reduce((a, n) => a + n, 0);
+    const holdMatch = steps.join(' ').match(/at least (\d+) days/);
+    const rollup = capitalTotal > 0
+      ? 'Plan total: $' + capitalTotal.toLocaleString('en-US') + ' of capital across ' + capitalAmounts.length + ' position' + (capitalAmounts.length === 1 ? '' : 's') + (holdMatch ? ' · hold at least ' + holdMatch[1] + ' days' : '') + '.'
+      : null;
     dialog.appendChild(h('section', { class: 'detail-section' },
       h('h3', { text: 'Farm plan' }),
+      rollup ? h('p', { class: 'rollup', text: rollup }) : null,
       h('ol', { class: 'steps' }, steps.map((s) => {
         const at = s.indexOf(' Cost: ');
         const action = at >= 0 ? s.slice(0, at) : s;
@@ -373,10 +496,12 @@
     const shell = h('div', { class: 'shell' });
     shell.appendChild(header());
     shell.appendChild(lede());
+    if (view.tab === 'pre-token') shell.appendChild(formulaStrip());
     shell.appendChild(controls());
-    if (view.tab === 'pre-token' && !view.q && view.category === 'all' && view.chain === 'all') shell.appendChild(spotlight());
-    shell.appendChild(view.tab === 'pre-token' ? boardTable() : liveTable());
+    if (view.tab === 'pre-token' && !view.q && view.category === 'all' && view.chain === 'all' && !view.watchlistOnly) shell.appendChild(spotlight());
+    shell.appendChild(h('div', { id: 'board-panel' }, view.tab === 'pre-token' ? boardTable() : liveTable()));
     if (view.tab === 'pre-token') shell.appendChild(categoryBreakdown());
+    if (view.tab === 'pre-token') shell.appendChild(sandboxSection());
     if (view.tab === 'pre-token') shell.appendChild(modelPanel());
     mount.appendChild(shell);
     mount.setAttribute('aria-busy', 'false');
