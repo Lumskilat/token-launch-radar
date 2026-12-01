@@ -525,7 +525,7 @@
         h('div', { class: 'spot-rank', text: '#' + r.rank }),
         h('h3', { text: r.name }),
         h('p', { class: 'sub', text: (r.category || 'Other') + ' on ' + (r.chains && r.chains.length ? r.chains[0] : 'an unnamed chain') }),
-        h('div', { class: 'spot-value num', text: fmtUsd(r.implied_value_usd) }),
+        h('div', { class: 'spot-value num', style:'color:'+tierColor(r), text: fmtUsd(r.implied_value_usd) }),
         h('p', { class: 'sub', text: 'TVL ' + fmtUsd(r.tvl_usd) + ' · 7d ' + fmtPct(r.change_7d) + ' · ' + fmtAge(r.age_days) + ' with no token' })
       ))
     );
@@ -563,7 +563,7 @@
         h('td', { class: 'num', text: fmtAge(r.age_days) }),
         h('td', null, h('div', { class: 'implied' },
           h('div', { class: 'bar', 'aria-hidden': 'true' }, h('i', { style: 'width:' + Math.max(3, Math.round((displayValue(r) / max) * 100)) + '%' })),
-          h('span', { class: 'num', text: fmtUsd(displayValue(r)) })
+          h('span', { class: 'num', style:'color:'+tierColor(r), text: fmtUsd(displayValue(r)) })
         )),
         h('td', null, h('span', { class: 'status', text: 'no token' })),
         h('td', null, h('button', {
@@ -728,7 +728,7 @@
             h('div', null, h('span', { text: 'Age with no token' }), h('b', { class: 'num', text: fmtAge(row.age_days) })),
             h('div', null, h('span', { text: 'Growth multiplier' }), h('b', { class: 'num', text: String(row.growth_multiplier) })),
             h('div', null, h('span', { text: 'Maturity multiplier' }), h('b', { class: 'num', text: String(row.maturity_multiplier) })),
-            h('div', null, h('span', { text: 'Implied value' }), h('b', { class: 'num', text: fmtUsd(row.implied_value_usd) }))
+            h('div', null, h('span', { text: 'Implied value' }), h('b', { class: 'num', style:'color:'+TIER[tierIdx(row.implied_value_usd)], text: fmtUsd(row.implied_value_usd) }))
           ),
           h('p', { class: 'sub', text: 'Model ' + DATA.model_version + ': the same function scores every protocol. The page recomputes this row as ' + fmtUsd(recompute(row, DATA.model)) + (recompute(row, DATA.model) === row.implied_value_usd ? ', the same number board.json carries.' : ', which differs from the board: the data would be stale.') + ' This is an estimate, not a price.' })
         ),
@@ -764,7 +764,7 @@
           h('div', null, h('span', { text: 'TVL' }), h('b', { class: 'num', text: fmtUsd(row.tvl_usd) })),
           h('div', null, h('span', { text: 'Seven-day growth' }), h('b', { class: 'num', text: fmtPct(row.change_7d) })),
           h('div', null, h('span', { text: 'Age with no token' }), h('b', { class: 'num', text: fmtAge(row.age_days) })),
-          h('div', null, h('span', { text: 'Implied value' }), h('b', { class: 'num', text: fmtUsd(row.implied_value_usd) }))
+          h('div', null, h('span', { text: 'Implied value' }), h('b', { class: 'num', style:'color:'+TIER[tierIdx(row.implied_value_usd)], text: fmtUsd(row.implied_value_usd) }))
         ),
         h('p', { class: 'sub', text: 'Rank ' + row.rank + ' of ' + DATA.board_size + ' pre-token rows. The Model tab shows the full equation and the comparables band; the Farm plan tab shows the eight steps, each with its cost, time and risk.' })
       ),
